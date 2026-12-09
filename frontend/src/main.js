@@ -46,38 +46,10 @@ if (token) {
 	api.defaults.headers.common['Authorization'] = `Bearer ${token}`
 }
 
-// ── Axios Interceptor: refresh access token on 401 ────────────────────────
-axios.interceptors.response.use(
-	response => response,
-	async error => {
-		const originalRequest = error.config
-		if (error.response && error.response.status === 401 && !originalRequest._retry) {
-			originalRequest._retry = true
-			const refresh = localStorage.getItem('refresh_token')
-			if (refresh) {
-				try {
-					const { refreshToken } = await import('./api/auth')
-					const data = await refreshToken(refresh)
-					const tokenVal = data.access_token
-					if (tokenVal) {
-						localStorage.setItem('access_token', tokenVal)
-						axios.defaults.headers.common['Authorization'] = `Bearer ${tokenVal}`
-						api.defaults.headers.common['Authorization'] = `Bearer ${tokenVal}`
-						originalRequest.headers['Authorization'] = `Bearer ${tokenVal}`
-						return axios(originalRequest)
-					}
-				} catch (e) {
-					// fallthrough to logout
-				}
-			}
-			// no refresh or failed -> redirect to login
-			localStorage.removeItem('access_token')
-			localStorage.removeItem('refresh_token')
-			window.location.href = '/login'
-		}
-		return Promise.reject(error)
-	}
-)
+// ── 401 自动刷新 ───────────────────────────────────────────────────────────
+// 刷新与跳登录的逻辑写在 ./api/auth.js 里，挂在业务实际使用的 api 实例上。
+// 不要在这里挂 axios 全局拦截器：拦截器按实例生效，挂错实例会导致令牌过期后
+// 页面静默变空（既不刷新也不跳登录）。
 
 // ── Vue App ────────────────────────────────────────────────────────────────
 const app = createApp(App)

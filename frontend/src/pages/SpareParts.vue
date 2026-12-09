@@ -52,35 +52,39 @@
             <el-button type="primary" @click="openCreate">新增备件</el-button>
           </div>
         </template>
-        <el-table-column prop="code" label="编码" width="160" />
-        <el-table-column prop="name" label="名称" min-width="180" />
-        <el-table-column label="分类" width="100">
+        <el-table-column prop="code" label="编码" width="140" />
+        <el-table-column prop="name" label="名称 / 规格" min-width="200">
+          <template #default="{ row }">
+            <div class="cell-main">{{ row.name }}</div>
+            <div class="cell-sub">{{ row.specification || '—' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="分类" width="88">
           <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
         </el-table-column>
-        <el-table-column prop="specification" label="规格" width="130" />
-        <el-table-column prop="unit" label="单位" width="60" />
-        <el-table-column label="当前库存" width="100">
+        <el-table-column prop="unit" label="单位" width="56" />
+        <el-table-column label="当前库存" width="88">
           <template #default="{ row }">
             <span :style="{ color: row.current_stock <= 0 ? '#F56C6C' : row.current_stock <= row.safety_stock_min ? '#E6A23C' : '#333', fontWeight: row.current_stock <= row.safety_stock_min ? 'bold' : 'normal' }">
               {{ row.current_stock }}
             </span>
           </template>
         </el-table-column>
-        <el-table-column prop="safety_stock_min" label="安全库存" width="110" />
-        <el-table-column label="均价" width="90">
+        <el-table-column prop="safety_stock_min" label="安全库存" width="88" />
+        <el-table-column label="均价" width="80">
           <template #default="{ row }">{{ row.weighted_avg_price?.toFixed(2) || '0.00' }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="80">
+        <el-table-column label="状态" width="72">
           <template #default="{ row }">
             <el-tag :type="row.is_active ? 'success' : 'info'" size="small">{{ row.is_active ? '启用' : '停用' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="224" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="openInbound(row)">入库</el-button>
-            <el-button size="small" type="warning" @click="openConsume(row)">消耗</el-button>
-            <el-button size="small" type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button size="small" type="danger" @click="del(row.id)">删除</el-button>
+            <el-button link type="primary" @click="openInbound(row)">入库</el-button>
+            <el-button link type="warning" @click="openConsume(row)">消耗</el-button>
+            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="danger" @click="del(row.id)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -240,6 +244,22 @@
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.cell-main {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  line-height: 1.4;
+}
+.cell-sub {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
+}
+:deep(.el-table .el-button.is-link + .el-button.is-link) {
+  margin-left: 10px;
+}
+</style>
 
 <script>
 import { ref, reactive, onMounted } from 'vue'

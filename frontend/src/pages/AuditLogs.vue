@@ -52,7 +52,7 @@
         <el-table-column label="时间" width="158">
           <template #default="{ row }">{{ formatTime(row.log_time) }}</template>
         </el-table-column>
-        <el-table-column prop="user" label="操作人" width="110" />
+        <el-table-column prop="user" label="操作人" width="124" class-name="col-user" />
         <el-table-column label="操作" width="148">
           <template #default="{ row }">
             <el-tag :type="actionType(row.action)" size="small">{{ actionLabel(row.action) }}</el-tag>
@@ -80,6 +80,12 @@
     </el-card>
   </div>
 </template>
+
+<style scoped>
+:deep(.col-user .cell) {
+  white-space: nowrap;
+}
+</style>
 
 <script>
 import { ref, reactive, onMounted } from 'vue'

@@ -92,7 +92,7 @@
         <el-table-column prop="uploaded_by" label="上传者" width="120" />
         <el-table-column prop="upload_time" label="上传时间" width="160">
           <template #default="{ row }">
-            <span class="row-meta">{{ row.upload_time || '—' }}</span>
+            <span class="row-meta">{{ formatTime(row.upload_time) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="220" fixed="right" align="center">
@@ -135,7 +135,9 @@
           </template>
         </el-table-column>
         <el-table-column prop="uploaded_by" label="上传人" width="120" />
-        <el-table-column prop="upload_time" label="上传时间" width="170" />
+        <el-table-column prop="upload_time" label="上传时间" width="150">
+          <template #default="{ row }">{{ formatTime(row.upload_time) }}</template>
+        </el-table-column>
         <el-table-column prop="change_reason" label="变更原因" min-width="160" show-overflow-tooltip />
         <el-table-column label="操作" width="90">
           <template #default="{ row }">
@@ -217,6 +219,12 @@ export default {
       return map[status] || 'inactive'
     }
 
+    // 后端返回 ISO 时间（2026-12-08T14:10:00），列表只显示到分钟
+    const formatTime = (v) => {
+      if (!v) return '—'
+      const t = String(v).replace('T', ' ')
+      return t.length >= 16 ? t.slice(0, 16) : t
+    }
     const statusLabel = (status) => {
       const map = { active: '已生效', draft: '草稿', pending: '待审批', archived: '已归档' }
       return map[status] || status
@@ -257,7 +265,7 @@ export default {
       versionDialogVisible, versions, versionsLoading, currentDoc,
       applyFilters, load, downloadDoc, submitApproval, del,
       openVersions, downloadVersion,
-      statusClass, statusLabel, docTypeLabel
+      statusClass, statusLabel, docTypeLabel, formatTime
     }
   },
 }

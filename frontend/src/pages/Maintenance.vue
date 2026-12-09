@@ -29,8 +29,9 @@
         <el-form-item label="维护类型">
           <el-select v-model="form.maintenance_type" placeholder="选择类型" style="width:150px">
             <el-option label="预防性维护" value="preventive" />
-            <el-option label="故障维修" value="corrective" />
+            <el-option label="校准" value="calibration" />
             <el-option label="定期检查" value="inspection" />
+            <el-option label="故障维修" value="corrective" />
           </el-select>
         </el-form-item>
         <el-form-item label="周期(天)">
@@ -68,18 +69,19 @@
         <el-table-column prop="next_due_date" label="下次到期" width="120" />
         <el-table-column prop="urgency" label="紧迫度" width="90">
           <template #default="{ row }">
-            <el-tag
-              :type="row.urgency === 'success' ? 'success' : row.urgency === 'warning' ? 'warning' : 'danger'"
-              size="small"
-            >{{ urgencyLabel(row.urgency) }}</el-tag>
+            <el-tag :type="urgencyTagType(row.urgency)" size="small">
+              {{ urgencyLabel(row.urgency) }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="260">
+        <el-table-column label="操作" width="210">
           <template #default="{ row }">
-            <el-button size="small" @click="loadPlanRecords(row.id)">记录</el-button>
-            <el-button size="small" type="primary" @click="fillRecordPlan(row.id)">
-              新建记录
-            </el-button>
+            <div class="plan-actions">
+              <el-button size="small" @click="loadPlanRecords(row.id)">记录</el-button>
+              <el-button size="small" type="primary" @click="fillRecordPlan(row.id)">
+                新建记录
+              </el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -123,7 +125,9 @@
           <template #default="{ row }">{{ resultLabel(row.result) }}</template>
         </el-table-column>
         <el-table-column prop="performed_by" label="执行人" width="120" />
-        <el-table-column prop="performed_at" label="时间" width="120" />
+        <el-table-column prop="performed_at" label="时间" width="140">
+          <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
+        </el-table-column>
       </el-table>
     </el-card>
 
@@ -156,7 +160,9 @@
           <template #default="{ row }">{{ resultLabel(row.result) }}</template>
         </el-table-column>
         <el-table-column prop="performed_by" label="执行人" width="120" />
-        <el-table-column prop="performed_at" label="时间" width="120" />
+        <el-table-column prop="performed_at" label="时间" width="140">
+          <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
+        </el-table-column>
       </el-table>
     </el-card>
 
@@ -186,11 +192,25 @@
         <el-table-column prop="content" label="内容" min-width="180" show-overflow-tooltip />
         <el-table-column prop="result" label="结果" width="90" />
         <el-table-column prop="performed_by" label="执行人" width="120" />
-        <el-table-column prop="performed_at" label="执行时间" width="160" />
+        <el-table-column prop="performed_at" label="执行时间" width="140">
+          <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
+        </el-table-column>
       </el-table>
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.plan-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.plan-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+</style>
 
 <script>
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -243,8 +263,19 @@ export default {
       return item ? `${item.device_code} - ${item.device_name}` : '未选择'
     })
 
-    const maintTypeLabel = (t) => ({ preventive: '预防性维护', corrective: '故障维修', inspection: '定期检查' }[t] || t)
-    const urgencyLabel = (u) => ({ success: '正常', warning: '即将到期', danger: '已过期' }[u] || u)
+    const maintTypeLabel = (t) =>
+      ({ calibration: '校准', preventive: '预防性维护', corrective: '故障维修', inspection: '定期检查' }[t] || t)
+    // 后端 calc_urgency 会返回 4 种值：success / warning / danger / info（7 天内）
+    const urgencyLabel = (u) =>
+      ({ success: '正常', warning: '即将到期', danger: '已过期', info: '临近到期' }[u] || u)
+    const urgencyTagType = (u) =>
+      ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
+    // 后端返回 ISO 时间（2025-12-04T15:30:00），列表只显示到分钟
+    const formatTime = (v) => {
+      if (!v) return '-'
+      const t = String(v).replace('T', ' ')
+      return t.length >= 16 ? t.slice(0, 16) : t
+    }
     const resultLabel = (r) => ({ qualified: '合格', pending: '待处理', unqualified: '不合格', fixed: '已修复' }[r] || r)
 
     const loadDevices = async () => {
@@ -255,6 +286,10 @@ export default {
       if (!deviceId.value) return
       plans.value = await listMaintenancePlans(deviceId.value)
       repairRecords.value = await listRepairRecords(deviceId.value)
+      // 默认展示第一条计划的维护记录，避免进入页面时记录区为空
+      if (!currentPlanId.value && plans.value.length) {
+        currentPlanId.value = plans.value[0].id
+      }
       if (currentPlanId.value) {
         records.value = await listMaintenanceRecords(deviceId.value, currentPlanId.value)
       }
@@ -382,7 +417,7 @@ export default {
       form, recordForm, repairForm,
       savingPlan, savingRecord, savingRepair,
       historyVisible, historyLoading, historyRows, historyFilters, years,
-      maintTypeLabel, urgencyLabel, resultLabel,
+      maintTypeLabel, urgencyLabel, urgencyTagType, resultLabel, formatTime,
       createPlan, fillRecordPlan, loadPlanRecords, createRecord,
       createRepair, loadAll, openHistory, loadHistory, handleExport,
     }

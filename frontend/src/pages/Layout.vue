@@ -52,7 +52,7 @@
             <el-icon><Bell /></el-icon>
             <template #title>
               <span>提醒中心</span>
-              <el-badge v-if="reminderTotal > 0" :value="reminderTotal" :max="99" class="sidebar-badge" />
+              <span v-if="reminderTotal > 0" class="nav-badge">{{ reminderTotal > 99 ? '99+' : reminderTotal }}</span>
             </template>
           </el-menu-item>
           <el-menu-item index="/devices">
@@ -100,12 +100,7 @@
             <el-icon><User /></el-icon>
             <template #title>
               <span>用户管理</span>
-              <el-badge
-                v-if="pendingResetCount > 0"
-                :value="pendingResetCount"
-                :max="99"
-                class="sidebar-badge"
-              />
+              <span v-if="pendingResetCount > 0" class="nav-badge">{{ pendingResetCount > 99 ? '99+' : pendingResetCount }}</span>
             </template>
           </el-menu-item>
           <el-menu-item index="/search">
@@ -556,15 +551,27 @@ export default {
   justify-content: center;
 }
 
-/* 菜单徽章 */
-.sidebar-badge {
+/* 菜单徽章
+   不用 el-badge：它只为「挂在图标右上角」设计，内部是绝对定位的 sup，
+   放进菜单标题（flex 行）里会整体下沉约 11px，还要跟父级行高耦合。
+   这里用 flex 行内元素，垂直居中与右侧对齐都由布局保证。 */
+.nav-badge {
   margin-left: auto;
-}
-:deep(.sidebar-badge .el-badge__content) {
-  font-size: 10px !important;
-  padding: 0 4px !important;
-  height: 16px !important;
-  line-height: 16px !important;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--red-500);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.2px;
 }
 
 /* 侧边栏底部 */

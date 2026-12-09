@@ -19,31 +19,35 @@
 
     <el-card>
       <el-table :data="records" stripe v-loading="loading" empty-text="暂无借阅记录">
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="doc_name" label="文档名称" min-width="200" />
-        <el-table-column prop="doc_type" label="类型" width="100">
+        <el-table-column prop="id" label="ID" width="60" />
+        <el-table-column prop="doc_name" label="文档名称" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="doc_type" label="类型" width="90">
           <template #default="{ row }">{{ docTypeLabel(row.doc_type) }}</template>
         </el-table-column>
-        <el-table-column prop="version" label="版本" width="70" />
-        <el-table-column prop="borrower" label="借阅人" width="120" />
-        <el-table-column prop="department" label="部门" width="120" />
-        <el-table-column prop="borrow_date" label="借阅日期" width="120" />
-        <el-table-column prop="expected_return_date" label="预计归还" width="120" />
-        <el-table-column label="状态" width="100">
+        <el-table-column prop="version" label="版本" width="64" />
+        <el-table-column label="借阅人" width="130">
+          <template #default="{ row }">
+            <div class="cell-main">{{ row.borrower }}</div>
+            <div class="cell-sub">{{ row.department || '—' }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="borrow_date" label="借阅日期" width="112" />
+        <el-table-column prop="expected_return_date" label="预计归还" width="112" />
+        <el-table-column label="状态" width="120">
           <template #default="{ row }">
             <el-tag :type="row.status === 'borrowed' ? 'warning' : 'success'" size="small">
               {{ row.status === 'borrowed' ? '借出' : '已归还' }}
             </el-tag>
+            <div v-if="row.actual_return_date" class="cell-sub">{{ row.actual_return_date }}</div>
           </template>
         </el-table-column>
-        <el-table-column prop="actual_return_date" label="实际归还" width="120" />
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column label="操作" width="136" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="row.status === 'borrowed'"
-              size="small" type="success" @click="doReturn(row.id)"
+              link type="success" @click="doReturn(row.id)"
             >归还</el-button>
-            <el-button size="small" type="danger" @click="del(row.id)">删除</el-button>
+            <el-button link type="danger" @click="del(row.id)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -82,6 +86,19 @@
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+.cell-main {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  line-height: 1.4;
+}
+.cell-sub {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
+}
+</style>
 
 <script>
 import { ref, reactive, onMounted } from 'vue'

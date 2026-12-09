@@ -48,11 +48,11 @@
         <el-card style="margin-bottom:16px;">
           <template #header><strong>校准到期提醒</strong></template>
           <el-table :data="reminders.calibration" stripe size="small" empty-text="暂无校准到期提醒">
-            <el-table-column prop="device_code" label="设备编码" width="100" />
-            <el-table-column prop="device_name" label="设备名称" min-width="104" show-overflow-tooltip />
-            <el-table-column prop="title" label="来源" width="96" show-overflow-tooltip />
-            <el-table-column prop="due_date" label="到期日" width="94" />
-            <el-table-column label="状态" width="82">
+            <el-table-column prop="device_code" label="设备编码" width="118" class-name="col-code" />
+            <el-table-column prop="device_name" label="设备名称" min-width="80" show-overflow-tooltip />
+            <el-table-column prop="title" label="来源" width="78" show-overflow-tooltip />
+            <el-table-column prop="due_date" label="到期日" width="104" />
+            <el-table-column label="状态" width="104">
               <template #default="{ row }">
                 <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
               </template>
@@ -65,11 +65,13 @@
         <el-card style="margin-bottom:16px;">
           <template #header><strong>维护到期提醒（7 日内）</strong></template>
           <el-table :data="reminders.maintenance" stripe size="small" empty-text="暂无维护到期提醒">
-            <el-table-column prop="device_code" label="设备编码" width="100" />
-            <el-table-column prop="device_name" label="设备名称" min-width="104" show-overflow-tooltip />
-            <el-table-column prop="maintenance_type" label="类型" width="92" show-overflow-tooltip />
-            <el-table-column prop="due_date" label="到期日" width="94" />
-            <el-table-column label="状态" width="82">
+            <el-table-column prop="device_code" label="设备编码" width="118" class-name="col-code" />
+            <el-table-column prop="device_name" label="设备名称" min-width="80" show-overflow-tooltip />
+            <el-table-column prop="maintenance_type" label="类型" width="96" class-name="col-type">
+              <template #default="{ row }">{{ maintTypeLabel(row.maintenance_type) }}</template>
+            </el-table-column>
+            <el-table-column prop="due_date" label="到期日" width="104" />
+            <el-table-column label="状态" width="104">
               <template #default="{ row }">
                 <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
               </template>
@@ -133,6 +135,7 @@
   </div>
 </template>
 
+
 <script>
 import { ref, reactive, onMounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
@@ -167,9 +170,11 @@ export default {
     }
 
     const severityType = (s) => ({ danger: 'danger', warning: 'warning', info: 'info' }[s] || 'info')
+    const maintTypeLabel = (t) =>
+      ({ calibration: '校准', preventive: '预防性维护', corrective: '故障维修', inspection: '定期检查' }[t] || t)
 
     onMounted(load)
-    return { loading, todoTab, reminders, summary, load, severityType }
+    return { loading, todoTab, reminders, summary, load, severityType, maintTypeLabel }
   },
 }
 </script>
@@ -223,5 +228,14 @@ export default {
   .summary-item { padding: 12px 14px; }
   .summary-item__value { font-size: 20px; }
   .summary-item__label { font-size: 11.5px; }
+}
+
+/* 设备编码（如 DEMO-HPLC-001）与维护类型保持单行，不因列宽压缩而折行 */
+:deep(.col-code .cell) {
+  white-space: nowrap;
+  font-size: 12px;
+}
+:deep(.col-type .cell) {
+  white-space: nowrap;
 }
 </style>

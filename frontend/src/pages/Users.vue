@@ -49,12 +49,7 @@
           <span class="tab-label">
             <el-icon><Key /></el-icon>
             密码重置申请
-            <el-badge
-              v-if="pendingCount > 0"
-              :value="pendingCount"
-              :max="99"
-              class="tab-badge"
-            />
+            <span v-if="pendingCount > 0" class="tab-badge">{{ pendingCount > 99 ? '99+' : pendingCount }}</span>
           </span>
         </template>
 
@@ -502,15 +497,22 @@ export default {
   gap: 5px;
 }
 
+/* tab 徽章：与侧栏 .nav-badge 保持同一形态，别用 el-badge 的绝对定位 sup */
 .tab-badge {
   margin-left: 2px;
-}
-
-:deep(.tab-badge .el-badge__content) {
-  font-size: 10px !important;
-  padding: 0 4px !important;
-  height: 16px !important;
-  line-height: 16px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--red-500);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 /* ── 面板头 ─────────────────────── */
