@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div class="page-header">
       <h2 style="margin:0;">电子签名</h2>
       <el-button type="primary" @click="dialogVisible = true">
         创建签名

@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div class="page-header">
       <h2 style="margin:0;">借阅管理</h2>
       <el-button type="primary" @click="openBorrow">
         <el-icon><Plus /></el-icon> 借阅文档

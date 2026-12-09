@@ -1,7 +1,14 @@
 <template>
   <el-container class="app-shell">
+    <!-- 移动端抽屉遮罩 -->
+    <div v-if="isMobile && mobileOpen" class="sidebar-mask" @click="closeMobileNav"></div>
+
     <!-- ── 侧边栏 ─────────────────────────────────────────── -->
-    <el-aside class="sidebar" :width="sidebarWidth">
+    <el-aside
+      class="sidebar"
+      :class="{ 'is-mobile': isMobile, 'is-open': mobileOpen }"
+      :width="isMobile ? '248px' : sidebarWidth"
+    >
       <!-- Logo 区域 -->
       <div class="sidebar-logo">
         <div class="sidebar-logo-icon">
@@ -13,21 +20,24 @@
           </svg>
         </div>
         <transition name="fade">
-          <span v-if="!collapsed" class="sidebar-logo-text">DMS 设备管理</span>
+          <span v-if="!collapsed || isMobile" class="sidebar-logo-text">DMS 设备管理</span>
         </transition>
-        <el-icon class="sidebar-collapse-btn" @click="toggleCollapse">
+        <el-icon v-if="!isMobile" class="sidebar-collapse-btn" @click="toggleCollapse">
           <Fold v-if="!collapsed" />
           <Expand v-else />
+        </el-icon>
+        <el-icon v-else class="sidebar-collapse-btn" @click="closeMobileNav">
+          <Close />
         </el-icon>
       </div>
 
       <!-- 导航菜单 -->
       <div class="sidebar-nav">
-        <div class="nav-section-label" v-if="!collapsed">主要功能</div>
+        <div class="nav-section-label" v-if="!collapsed || isMobile">主要功能</div>
         <el-menu
           :default-active="activeMenu"
           class="sidebar-menu"
-          :collapse="collapsed"
+          :collapse="collapsed && !isMobile"
           :collapse-transition="false"
           router
         >
@@ -78,7 +88,7 @@
         <el-menu
           :default-active="activeMenu"
           class="sidebar-menu"
-          :collapse="collapsed"
+          :collapse="collapsed && !isMobile"
           :collapse-transition="false"
           router
         >
@@ -120,7 +130,7 @@
       </div>
 
       <!-- 侧边栏底部用户信息 -->
-      <div class="sidebar-footer" v-if="!collapsed">
+      <div class="sidebar-footer" v-if="!collapsed || isMobile">
         <div class="sidebar-user">
           <div class="sidebar-user-avatar">
             {{ (user?.username || 'U')[0].toUpperCase() }}
@@ -142,12 +152,22 @@
     <el-container class="main-container">
       <!-- 顶栏 -->
       <el-header class="app-header">
-        <!-- 面包屑 -->
+        <!-- 左侧：移动端汉堡按钮 + 面包屑/页面名 -->
         <div class="header-left">
-          <el-breadcrumb separator="/">
+          <button
+            v-if="isMobile"
+            class="header-menu-btn"
+            type="button"
+            aria-label="打开导航菜单"
+            @click="openMobileNav"
+          >
+            <span></span><span></span><span></span>
+          </button>
+          <el-breadcrumb v-if="!isMobile" separator="/">
             <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
             <el-breadcrumb-item v-if="currentPage">{{ currentPage }}</el-breadcrumb-item>
           </el-breadcrumb>
+          <span v-else class="header-page-name">{{ currentPage || 'DMS 设备管理' }}</span>
         </div>
 
         <!-- 右侧操作区 -->
@@ -190,14 +210,17 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   HomeFilled, Document, Upload, Check, Tools, Monitor,
   User, Box, Reading, Search, List, Setting, UserFilled,
-  Fold, Expand, SwitchButton, Bell, EditPen
+  Fold, Expand, SwitchButton, Bell, EditPen, Close
 } from '@element-plus/icons-vue'
 import api from '../api/auth'
+
+// 移动端断点：与 theme.css 中的媒体查询保持一致
+const MOBILE_QUERY = '(max-width: 768px)'
 
 const PAGE_NAMES = {
   '/dashboard': '仪表盘',
@@ -223,7 +246,7 @@ export default {
   components: {
     HomeFilled, Document, Upload, Check, Tools, Monitor,
     User, Box, Reading, Search, List, Setting, UserFilled,
-    Fold, Expand, SwitchButton, Bell, EditPen
+    Fold, Expand, SwitchButton, Bell, EditPen, Close
   },
   setup() {
     const router = useRouter()
@@ -233,6 +256,18 @@ export default {
     const pendingResetCount = ref(0)
     const reminderTotal = ref(0)
     let pollTimer = null
+
+    // ── 移动端抽屉状态 ────────────────────────────────
+    // 首屏就按真实视口初始化，避免桌面布局闪一下
+    const isMobile = ref(
+      typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches
+    )
+    const mobileOpen = ref(false)
+    let mql = null
+    const onMqlChange = (e) => {
+      isMobile.value = e.matches
+      if (!e.matches) mobileOpen.value = false
+    }
 
     const sidebarWidth = computed(() => collapsed.value ? '60px' : '220px')
 
@@ -254,8 +289,30 @@ export default {
     })
 
     const toggleCollapse = () => {
+      // 移动端汉堡按钮等同于打开抽屉
+      if (isMobile.value) {
+        mobileOpen.value = !mobileOpen.value
+        return
+      }
       collapsed.value = !collapsed.value
     }
+
+    const openMobileNav = () => {
+      if (isMobile.value) mobileOpen.value = true
+    }
+    const closeMobileNav = () => {
+      mobileOpen.value = false
+    }
+
+    // 抽屉打开时锁定背景滚动
+    watch(mobileOpen, (open) => {
+      document.body.style.overflow = open ? 'hidden' : ''
+    })
+
+    // 切换路由后自动收起抽屉
+    watch(() => route.path, () => {
+      if (mobileOpen.value) mobileOpen.value = false
+    })
 
     const fetchMe = async () => {
       try {
@@ -311,18 +368,28 @@ export default {
     }
 
     onMounted(() => {
+      mql = window.matchMedia(MOBILE_QUERY)
+      isMobile.value = mql.matches
+      if (mql.addEventListener) mql.addEventListener('change', onMqlChange)
+      else if (mql.addListener) mql.addListener(onMqlChange)
       fetchMe()
       startPoll()
     })
 
     onUnmounted(() => {
       if (pollTimer) clearInterval(pollTimer)
+      if (mql) {
+        if (mql.removeEventListener) mql.removeEventListener('change', onMqlChange)
+        else if (mql.removeListener) mql.removeListener(onMqlChange)
+      }
+      document.body.style.overflow = ''
     })
 
     return {
       user, collapsed, sidebarWidth, activeMenu, currentPage,
       isAdmin, isEsSigner, pendingResetCount, reminderTotal,
       toggleCollapse, logout, fetchPendingCount, fetchReminderTotal,
+      isMobile, mobileOpen, openMobileNav, closeMobileNav,
     }
   },
 }
@@ -661,4 +728,109 @@ export default {
 .fade-leave-active { transition: opacity 0.15s; }
 .fade-enter-from,
 .fade-leave-to { opacity: 0; }
+
+/* ── 移动端（≤768px）：侧边栏改抽屉 ─────────────── */
+.sidebar-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  z-index: 2000;
+  animation: mask-in 0.2s ease;
+}
+
+@keyframes mask-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.sidebar.is-mobile {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2001;
+  transform: translateX(-100%);
+  transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.28);
+  will-change: transform;
+}
+
+.sidebar.is-mobile.is-open {
+  transform: translateX(0);
+}
+
+/* 汉堡按钮 */
+.header-menu-btn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  width: 34px;
+  height: 34px;
+  padding: 0 7px;
+  margin-right: 8px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.header-menu-btn span {
+  display: block;
+  height: 2px;
+  width: 100%;
+  background: var(--el-text-color-regular);
+  border-radius: 2px;
+  transition: background 0.15s;
+}
+.header-menu-btn:active { background: var(--el-fill-color); }
+
+.header-page-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 768px) {
+  /* 用 dvh 规避 iOS/安卓地址栏导致的 100vh 溢出 */
+  .app-shell { height: 100dvh; }
+
+  .app-header {
+    height: 52px !important;
+    padding: 0 12px;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .header-right { gap: 8px; }
+
+  /* 窄屏只留头像，隐藏用户名与角色标签 */
+  .header-user { padding: 4px; }
+  .header-user-name,
+  .header-role-tag,
+  .header-divider { display: none !important; }
+
+  .header-action-btn { font-size: 20px; }
+  .header-bell { font-size: 22px; }
+
+  /* 内容区留白收紧，底部预留安全区 */
+  .app-main {
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom)) !important;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* 超窄屏（≤360px）进一步压缩 */
+@media (max-width: 360px) {
+  .app-header { padding: 0 8px; }
+  .app-main { padding: 8px 8px calc(8px + env(safe-area-inset-bottom)) !important; }
+}
 </style>

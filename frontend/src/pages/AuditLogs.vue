@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div class="page-header">
       <h2 style="margin:0;">审计日志</h2>
       <el-button type="primary" plain @click="exportLogs">
         <el-icon style="margin-right:4px;"><Download /></el-icon>导出 Excel

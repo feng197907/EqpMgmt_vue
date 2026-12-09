@@ -59,6 +59,7 @@ ROUTE_ROLE_MAP: Dict[str, Set[str]] = {
     "/api/v1/esign": {"admin", "qa_manager", "validation_engineer"},
     "/api/v1/device-changes": {"admin", "equipment_engineer", "qa_manager"},
     "/api/v1/password/resets": {"admin"},
+    "/api/v1/settings": {"admin"},
 }
 
 

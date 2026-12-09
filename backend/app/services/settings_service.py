@@ -12,6 +12,29 @@ from backend.app.models.user import User
 from backend.app.services.audit_service import log_action
 
 
+# 默认设置项：键、默认值、说明。首次访问设置页时自动补齐，
+# 避免"表为空 → 前端渲染出空白表单"。
+DEFAULT_SETTINGS = (
+    ("approval_enabled", "true", "开启后文档提交需经审批流程才能生效"),
+    ("auto_approve_document", "false", "上传文档后自动跳过审批直接生效"),
+    ("borrowing_enabled", "true", "关闭后借阅申请入口不可用"),
+    ("doc_auto_active", "true", "文档审批通过后自动置为生效状态"),
+)
+
+
+def ensure_default_settings(db: Session) -> None:
+    """补齐缺失的默认设置项（已存在的不覆盖）。"""
+    existing = {s.setting_key for s in db.query(SystemSetting).all()}
+    created = False
+    for key, value, desc in DEFAULT_SETTINGS:
+        if key in existing:
+            continue
+        db.add(SystemSetting(setting_key=key, setting_value=value, description=desc))
+        created = True
+    if created:
+        db.commit()
+
+
 def list_settings(db: Session) -> List[SystemSetting]:
     """Return all system settings."""
     return db.query(SystemSetting).all()

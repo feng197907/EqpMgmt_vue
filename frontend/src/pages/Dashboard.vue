@@ -13,7 +13,7 @@
 
     <!-- 统计指标卡片 -->
     <el-row :gutter="16" class="metric-row">
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <div class="metric-card metric-card--blue" @click="$router.push('/devices')" style="cursor:pointer;">
           <div class="metric-value">{{ deviceCount }}</div>
           <div class="metric-label">活跃设备</div>
@@ -22,7 +22,7 @@
           </div>
         </div>
       </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <div class="metric-card metric-card--teal" @click="$router.push('/documents')" style="cursor:pointer;">
           <div class="metric-value">{{ docCount }}</div>
           <div class="metric-label">文档总数</div>
@@ -31,7 +31,7 @@
           </div>
         </div>
       </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <div class="metric-card metric-card--amber" @click="$router.push('/approvals')" style="cursor:pointer;">
           <div class="metric-value">{{ pendingCount }}</div>
           <div class="metric-label">待审批任务</div>
@@ -40,7 +40,7 @@
           </div>
         </div>
       </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
+      <el-col :xs="12" :sm="12" :lg="6">
         <div class="metric-card metric-card--red" @click="$router.push('/spare-parts')" style="cursor:pointer;">
           <div class="metric-value">{{ lowStockCount }}</div>
           <div class="metric-label">库存预警</div>

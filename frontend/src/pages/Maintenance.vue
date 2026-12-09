@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div class="page-header">
       <div>
         <h2 style="margin:0;">维护管理</h2>
         <p style="margin:4px 0 0;color:#666;">设备：{{ deviceLabel }}</p>

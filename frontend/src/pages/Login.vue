@@ -305,10 +305,9 @@ export default {
   min-height: 100vh;
 }
 
-@media (max-width: 768px) {
-  .login-brand { display: none; }
-  .login-form-area { flex: 1; }
-}
+/* 移动端规则统一放在样式末尾，见文件最后 —— 媒体查询不提升优先级，
+   写在这里会被后面的 .login-form-area{width:480px} 覆盖。 */
+
 
 .login-brand-inner {
   position: relative;
@@ -578,5 +577,27 @@ export default {
   font-size: 12px;
   color: #94a3b8;
   margin: 0;
+}
+
+/* ── 移动端（必须放在最后：媒体查询不提升优先级）───────── */
+@media (max-width: 768px) {
+  .login-shell {
+    min-height: 100dvh;
+    flex-direction: column;
+  }
+  .login-brand { display: none; }
+  /* 原来固定 480px 且 flex-shrink:0，手机上会撑出横向滚动 */
+  .login-form-area {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+  }
+  .login-form-card { max-width: 100%; }
+  .login-form-header { margin-bottom: 24px; }
+}
+
+@media (max-width: 360px) {
+  .login-form-area { padding: 20px 16px; }
 }
 </style>

@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+    <div class="page-header">
       <h2 style="margin:0;">备件管理</h2>
       <div>
         <el-button type="info" plain @click="openStats" style="margin-right:8px;">

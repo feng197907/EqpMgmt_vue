@@ -110,7 +110,11 @@ def export_audit_logs(
 
 @router.get("/settings", response_model=List[SettingOut])
 def list_settings(db: Session = Depends(get_db)):
-    """Return all system settings."""
+    """Return all system settings.
+
+    首次访问时补齐默认项，否则 system_settings 表为空会让设置页渲染成空白。
+    """
+    settings_service.ensure_default_settings(db)
     return settings_service.list_settings(db)
 
 
