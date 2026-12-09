@@ -24,9 +24,84 @@ AIGC:
 
 FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 审计追踪
 
-[快速开始](#快速开始) · [功能概览](#功能概览) · [项目结构](#项目结构) · [API 文档](#api-文档)
+[快速开始](#快速开始) · [界面预览](#界面预览) · [功能概览](#功能概览) · [项目结构](#项目结构) · [API 文档](#api-文档)
 
 </div>
+
+---
+
+## 界面预览
+
+> 截图取自实际运行系统（`admin` 角色 + 制药场景演示数据），桌面端 1440 宽。
+
+<div align="center">
+  <img src="docs/screenshots/login.png" alt="登录页" width="100%">
+  <br>
+  <sub>登录页：左侧品牌区展示设备全生命周期与 21 CFR Part 11 合规要点</sub>
+</div>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/dashboard.png" width="100%" alt="工作台">
+      <br><sub><b>工作台</b>：设备、文档、待审批、库存预警四项核心指标 + 系统状态</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/reminders.png" width="100%" alt="提醒中心">
+      <br><sub><b>提醒中心</b>：校准、维护、审批、借阅、备件、设备变更六类待办聚合</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/screenshots/device-list.png" width="100%" alt="设备管理">
+      <br><sub><b>设备管理</b>：7 种状态流转、按编码/名称检索、停用设备可切换显示</sub>
+    </td>
+    <td>
+      <img src="docs/screenshots/document-center.png" width="100%" alt="文档管理">
+      <br><sub><b>文档管理</b>：手册/校准/证书分类，草稿→待审批→生效→归档状态链</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/screenshots/maintenance.png" width="100%" alt="维护管理">
+      <br><sub><b>维护管理</b>：维护计划、按期紧迫度着色、执行记录与维修登记</sub>
+    </td>
+    <td>
+      <img src="docs/screenshots/approval.png" width="100%" alt="审批任务">
+      <br><sub><b>审批任务</b>：文档审批与设备状态变更双流程，审批需电子签名</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/screenshots/borrowing.png" width="100%" alt="借阅管理">
+      <br><sub><b>借阅管理</b>：文档资产借出/归还追踪，逾期自动进提醒中心</sub>
+    </td>
+    <td>
+      <img src="docs/screenshots/spare-parts.png" width="100%" alt="备件管理">
+      <br><sub><b>备件管理</b>：台账、安全库存预警、入库/消耗与加权均价成本核算</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/screenshots/audit-logs.png" width="100%" alt="审计日志">
+      <br><sub><b>审计日志</b>：30+ 动作全覆盖，记录操作前后值与原因，可导出 Excel</sub>
+    </td>
+    <td>
+      <img src="docs/screenshots/users.png" width="100%" alt="用户与权限">
+      <br><sub><b>用户与权限</b>：7 类角色分配、密码重置申请审批</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/screenshots/settings.png" width="100%" alt="系统设置">
+      <br><sub><b>系统设置</b>：审批流程、文档自动生效、借阅开关等业务规则</sub>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/mobile-dashboard.png" alt="移动端" width="270">
+      <br><sub><b>移动端</b>：抽屉式导航 + 响应式卡片，手机可直接处理待办</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
