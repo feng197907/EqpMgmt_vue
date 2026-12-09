@@ -1,18 +1,43 @@
+# ── Git / IDE ──────────────────────────────────────────────
 .git
 .gitignore
-.venv
-venv
+.github
+.vscode
+.idea
+.workbuddy
+
+# ── Python ─────────────────────────────────────────────────
 __pycache__
 *.pyc
 *.pyo
 *.pyd
+.venv
+venv
+.pytest_cache
+.mypy_cache
+
+# ── Node（保留 frontend/dist 供前端镜像构建）───────────────
+node_modules
+frontend/node_modules
+frontend/.vite
+
+# ── 运行时产物（容器内用 volume 持久化，不进镜像）───────────
+dms.db
+*.db
 *.sqlite3
-equipment.db
-data
-logs
 uploads
+logs
 tests
-deploy
-migrations
-migrate
-scripts
+.pytest_cache
+
+# ── 本地环境与临时文件 ─────────────────────────────────────
+.env
+.env.local
+.env.docker
+_deploy_tmp
+_qa*
+*.log
+
+# ── 文档：镜像只 COPY 使用手册，其余不参与构建 ─────────────
+# 注意：dockerignore 的模式必须是 ASCII，不能写中文文件名
+docs/*.mermaid

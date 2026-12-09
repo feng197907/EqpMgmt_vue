@@ -21,6 +21,8 @@ uploads/
 logs/
 *.log
 .env
+.env.docker
+.env.local
 
 # Tooling / IDE
 .workbuddy/
@@ -29,6 +31,7 @@ logs/
 Thumbs.db
 .DS_Store
 
-# 临时验收/推送脚本（不进仓库）
+# 临时验收/推送/部署脚本（不进仓库）
 _qa*
 _mcp_*.py
+_deploy_tmp/

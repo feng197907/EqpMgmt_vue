@@ -9,12 +9,13 @@
 1. [环境要求](#环境要求)
 2. [本地部署](#本地部署)
 3. [Linux 生产部署](#linux-生产部署)
-4. [数据库配置](#数据库配置)
-5. [systemd 服务管理](#systemd-服务管理)
-6. [GitHub Webhook 自动部署](#github-webhook-自动部署)
-7. [Nginx 反向代理](#nginx-反向代理)
-8. [故障排查](#故障排查)
-9. [安全建议](#安全建议)
+4. [Docker 容器部署](#docker-容器部署)
+5. [数据库配置](#数据库配置)
+6. [systemd 服务管理](#systemd-服务管理)
+7. [GitHub Webhook 自动部署](#github-webhook-自动部署)
+8. [Nginx 反向代理](#nginx-反向代理)
+9. [故障排查](#故障排查)
+10. [安全建议](#安全建议)
 
 ---
 
@@ -117,6 +118,77 @@ sudo systemctl restart dms
 ```
 
 重启时 `ensure_evolutionary_columns()` 会自动为旧库补列，无需手工 `ALTER TABLE`。
+
+---
+
+## Docker 容器部署
+
+适合内存有限（≥1.5G）、不方便装 systemd 服务的机器。两个容器：`dms-backend`（uvicorn）+ `dms-frontend`（Nginx 托管 Vue 产物 + 反代 `/api`）。
+
+### 端口策略
+
+前端容器**只绑定宿主机回环** `127.0.0.1:5000`，公网入口复用宿主机已有的 nginx：
+
+```
+浏览器 → https://emanage.com (nginx 443) → 127.0.0.1:5000 (dms-frontend) → backend:8000
+```
+
+这样不用改宿主机 nginx 配置，也不用在阿里云安全组新开端口。`5000` 是旧 Flask DMS 用过的端口，旧容器停掉后即腾出。
+
+> 若机器上还有旧容器 `dms-app`（host 网络占用 5000），必须先停：`docker stop dms-app`（`restart: unless-stopped` 策略下手动 stop 不会自动拉起）。
+
+### 目录结构
+
+```
+/opt/eqpmgmt/
+├── docker-compose.yml
+├── .env.docker              # SECRET_KEY / DMS_PORT，勿提交
+├── Dockerfile.backend
+├── backend/  alembic/  alembic.ini  docs/
+├── deploy/nginx-dms.conf    # 容器内 nginx 站点配置
+└── frontend/Dockerfile + dist/   # dist 是本地构建产物
+```
+
+### 部署步骤
+
+```bash
+# 1. 服务器内存小，前端在本地构建后上传（不要在服务器 npm run build）
+npm run build            # 本地，产物 frontend/dist
+# 2. 生成密钥
+cp .env.docker.example .env.docker
+openssl rand -hex 32     # 填入 SECRET_KEY
+# 3. 上传后构建并启动
+cd /opt/eqpmgmt
+docker compose --env-file .env.docker build
+docker compose --env-file .env.docker up -d
+docker compose --env-file .env.docker ps      # 两个容器都应 healthy
+```
+
+首次启动自动建表、创建默认账号（`admin/admin123`）。数据持久化在命名卷 `dms_data`（SQLite）、`dms_uploads`、`dms_logs`，删除容器不丢数据。
+
+### 常用运维命令
+
+```bash
+docker compose --env-file .env.docker logs -f backend    # 跟日志
+docker compose --env-file .env.docker restart backend    # 只重启后端
+docker compose --env-file .env.docker down               # 停止（保留数据卷）
+docker compose --env-file .env.docker up -d --build       # 改代码后重建
+docker exec -it dms-backend sh                           # 进容器
+```
+
+### 冒烟验证
+
+```bash
+curl -k -o /dev/null -w "%{http_code}\n" https://127.0.0.1/ -H "Host: emanage.com"
+curl -k -X POST https://127.0.0.1/api/v1/auth/login -H "Host: emanage.com" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}'
+```
+
+### 构建注意事项
+
+- `.dockerignore` 里**不要出现中文文件名**，BuildKit 会把路径写进 gRPC header，非 ASCII 直接报 `non-printable ASCII characters` 构建失败。
+- `Dockerfile.backend` 里的 `COPY docs /app/docs` 必须用**目录**而非 `docs/使用手册.md`，原因同上。
 
 ---
 

@@ -1,0 +1,85 @@
+# DMS 生产部署编排
+#   docker compose --env-file .env.docker up -d --build
+#
+# 说明：
+#   - 后端 SQLite 持久化在命名卷 dms_data，升级镜像不丢数据
+#   - 前端 Nginx 只监听宿主机回环 127.0.0.1:5000（旧 Flask DMS 用过的端口）
+#   - 公网入口复用宿主机 nginx：443 (emanage.com) → 127.0.0.1:5000，无需改 nginx
+#   - 不占用宿主机 80/443/8080/5001
+
+name: dms
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: dms-backend:latest
+    container_name: dms-backend
+    restart: unless-stopped
+
+    environment:
+      TZ: Asia/Shanghai
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY 未设置，请检查 .env.docker}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/dms.db}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      REFRESH_TOKEN_EXPIRE_MINUTES: ${REFRESH_TOKEN_EXPIRE_MINUTES:-10080}
+      PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH:-8}
+
+    volumes:
+      - dms_data:/app/data
+      - dms_uploads:/app/uploads
+      - dms_logs:/app/logs
+
+    networks:
+      - dms_net
+
+    # 服务器仅 1.6G 内存，限制后端上限
+    mem_limit: 700m
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: dms-frontend:latest
+    container_name: dms-frontend
+    restart: unless-stopped
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    # 只绑回环地址：公网入口统一走宿主机 nginx（443 → 127.0.0.1:5000）
+    # 5000 是旧 Flask DMS 用过的端口，nginx 现有反代无需改动
+    ports:
+      - "127.0.0.1:${DMS_PORT:-5000}:80"
+
+    networks:
+      - dms_net
+
+    mem_limit: 96m
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  dms_data:
+    name: dms_data
+  dms_uploads:
+    name: dms_uploads
+  dms_logs:
+    name: dms_logs
+
+networks:
+  dms_net:
+    name: dms_net
+    driver: bridge
