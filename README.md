@@ -40,23 +40,25 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
   <sub>登录页：左侧品牌区展示设备全生命周期与 21 CFR Part 11 合规要点</sub>
 </div>
 
+<div align="center">
+  <img src="docs/screenshots/dashboard.png" alt="工作台" width="100%">
+  <br>
+  <sub><b>工作台</b>：设备、文档、待审批、库存预警四项核心指标 + 系统状态与快捷入口</sub>
+</div>
+
+<div align="center">
+  <img src="docs/screenshots/reminders.png" alt="提醒中心" width="100%">
+  <br>
+  <sub><b>提醒中心</b>：校准、维护、审批、借阅、备件、设备变更六类待办聚合，按紧迫度三档着色</sub>
+</div>
+
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/dashboard.png" width="100%" alt="工作台">
-      <br><sub><b>工作台</b>：设备、文档、待审批、库存预警四项核心指标 + 系统状态</sub>
-    </td>
-    <td width="50%">
-      <img src="docs/screenshots/reminders.png" width="100%" alt="提醒中心">
-      <br><sub><b>提醒中心</b>：校准、维护、审批、借阅、备件、设备变更六类待办聚合</sub>
-    </td>
-  </tr>
-  <tr>
-    <td>
       <img src="docs/screenshots/device-list.png" width="100%" alt="设备管理">
       <br><sub><b>设备管理</b>：7 种状态流转、按编码/名称检索、停用设备可切换显示</sub>
     </td>
-    <td>
+    <td width="50%">
       <img src="docs/screenshots/document-center.png" width="100%" alt="文档管理">
       <br><sub><b>文档管理</b>：手册/校准/证书分类，草稿→待审批→生效→归档状态链</sub>
     </td>
