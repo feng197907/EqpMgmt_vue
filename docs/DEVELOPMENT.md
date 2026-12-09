@@ -1,6 +1,6 @@
 # DMS 开发指南
 
-> 面向开发者：如何搭建环境、理解项目结构、添加新功能、运行测试。
+> 面向开发者：环境搭建、项目结构、添加新功能、运行测试。适用于 **FastAPI + Vue 3** 架构。
 
 ---
 
@@ -22,338 +22,236 @@
 
 ### 前置要求
 
-- Python 3.10+
+- Python 3.12+（本机使用 `py -3` 启动）
+- Node.js 16+ / npm
 - Git
-- （可选）MySQL 5.7+ 用于生产环境模拟
+- （可选）MySQL 8.0+，默认使用 SQLite 无需安装
 
-### 快速启动（3 步）
+### 快速启动
 
 ```bash
-# 1. 克隆项目
-git clone https://github.com/feng197907/EquipmentManagement.git
-cd EquipmentManagement
-
-# 2. 创建虚拟环境并安装依赖
+# 1. 创建虚拟环境（Windows）
 python -m venv .venv
-.venv\Scripts\activate     # Windows
-# source .venv/bin/activate  # Linux/Mac
-pip install -r requirements.txt
+.venv\Scripts\activate
 
-# 3. 启动开发服务器
-python app.py
+# 2. 安装后端依赖（从项目根目录执行）
+pip install -r backend/requirements.txt
+
+# 3. 启动后端（终端 1）
+uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+
+# 4. 启动前端（终端 2）
+cd frontend
+npm install
+npm run dev
 ```
 
-访问 `http://localhost:5000`，使用 `admin` / `admin123` 登录。
+访问 `http://localhost:5173`，使用 `admin / admin123` 登录。Windows 用户也可直接运行 `start.bat` 一键启动。
 
 ### 依赖清单
 
-```
-flask>=2.3.0          # Web 框架
-flask-login>=0.6.0    # 用户认证
-werkzeug>=2.3.0       # WSGI 工具
-gunicorn>=21.0.0      # 生产 WSGI 服务器
-pymysql>=1.1.0        # MySQL 驱动
-python-dotenv>=1.0.0  # 环境变量管理
-openpyxl>=3.1.0       # Excel 导出
-```
+见 `backend/requirements.txt`。关键依赖：
+
+| 依赖 | 用途 |
+|------|------|
+| `fastapi` / `uvicorn[standard]` | Web 框架与 ASGI 服务器 |
+| `sqlalchemy` / `alembic` | ORM 与数据库迁移 |
+| `python-jose` / `passlib[bcrypt]` / `werkzeug` | JWT 与密码哈希 |
+| `pydantic` | 请求/响应校验 |
+| `pymysql` | MySQL 驱动 |
+| `python-multipart` | 文件上传 |
+| `python-dotenv` | 环境变量 |
+| `openpyxl` | Excel 导出 |
+| `markdown` | 用户手册渲染（缺失时手册页显示渲染失败提示） |
 
 ---
 
 ## 项目结构详解
 
 ```
-EquipmentManagement/
-├── app.py                    # 应用工厂函数 create_app()
-│                              #   注册 14 个 Blueprint
-│                              #   注入全局模板上下文
-│
-├── config.py                 # 静态配置
-│                              #   · 7 种角色 + 22 项权限定义
-│                              #   · 文档类型 / 设备状态枚举
-│                              #   · SECRET_KEY / 上传配置
-│
-├── database.py               # 数据层核心
-│                              #   · DB_TYPE 自动检测（MySQL/SQLite）
-│                              #   · DDL 双语法建表
-│                              #   · get_system_setting() 键值对配置
-│
-├── extensions.py             # Flask 扩展单例
-│                              #   · LoginManager 实例
-│
-├── blueprints/               # 路由层（14 个模块）
-│   ├── __init__.py           #   统一导出所有 Blueprint
-│   ├── auth.py               #   登录/注销
-│   ├── dashboard.py          #   看板/提醒/审计日志
-│   ├── devices.py            #   设备 CRUD
-│   ├── maintenance.py        #   维护计划/记录/维修
-│   ├── spare_part.py         #   备件库存管理
-│   ├── documents.py          #   文档上传/审批/历史
-│   ├── approvals.py          #   审批流程
-│   ├── borrowing.py          #   文档借阅
-│   ├── device_changes.py     #   设备状态变更审批
-│   ├── users.py              #   用户管理
-│   ├── settings.py           #   系统设置
-│   ├── password.py           #   密码重置
-│   ├── search.py             #   全局搜索
-│   └── esign.py              #   电子签名
-│
-├── models/                   # 领域模型
-│   ├── user.py               #   User 类（UserMixin）
-│   ├── maintenance.py        #   维护计划/记录模型
-│   ├── spare_part.py         #   备件/入库/消耗/预警模型
-│   └── electronic_signature.py # 电子签名模型
-│
-├── templates/                # Jinja2 模板
-│   ├── base.html             #   基础布局（侧边栏 + 导航）
-│   ├── login.html            #   登录页（独立布局）
-│   ├── device_*.html         #   设备相关页面
-│   ├── spare_part_*.html     #   备件相关页面
-│   ├── components/           #   可复用组件
-│   │   ├── esign_modal.html  #     电子签名弹窗
-│   │   └── maintenance_dashboard.html # 维护看板组件
-│   └── ...
-│
-├── static/                   # 静态资源
-│   ├── css/                  #   自定义样式（6 层级联）
-│   │   ├── variables.css     #     CSS 变量
-│   │   ├── base.css          #     Reset + 排版
-│   │   ├── layout.css        #     布局
-│   │   ├── components.css    #     组件
-│   │   ├── pages.css         #     页面
-│   │   └── pages-enhanced.css #   增强页面
-│   └── vendor/               #   第三方库（本地化）
-│       ├── bootstrap.min.css #     Bootstrap 5.3.3
-│       ├── bootstrap.bundle.min.js
-│       └── lucide.min.js     #     图标库
-│
-├── utils/                    # 工具函数
-│   ├── decorators.py         #   权限装饰器
-│   ├── audit.py              #   审计日志写入
-│   ├── file_utils.py         #   文件处理
-│   ├── helpers.py            #   辅助函数
-│   ├── logging_config.py     #   日志配置
-│   └── request_logger.py     #   请求日志
-│
-├── tests/                    # 测试文件
-│   ├── test_api.py           #   API 集成测试
-│   ├── test_auth.py          #   认证测试
-│   ├── test_esign.py         #   电子签名测试
-│   └── test_maintenance.py   #   维护模块测试
-│
-├── scripts/                  # 运维脚本
-│   ├── webhook_server.py     #   GitHub Webhook 监听器
-│   └── webhook-deploy.sh     #   自动部署脚本
-│
-├── deploy/                   # 部署配置
-│   ├── dms.service           #   systemd 服务单元
-│   └── dms-webhook.service   #   Webhook 服务单元
-│
-└── docs/                     # 文档
-    ├── ARCHITECTURE.md       #   架构文档
-    ├── DEVELOPMENT.md        #   本文件
-    ├── DEPLOYMENT.md         #   部署指南
-    ├── API_REFERENCE.md      #   API 参考
-    └── 使用手册.md            #   用户手册
+EqpMgmt_vue-main/
+├── backend/app/
+│   ├── main.py              # 应用入口：路由注册、中间件、lifespan
+│   ├── api/                 # 路由层（17 个模块）
+│   │   ├── auth.py users.py devices.py documents.py
+│   │   ├── approvals.py device_changes.py maintenance.py
+│   │   ├── maintenance_export.py spare_parts.py borrowing.py
+│   │   ├── esign.py dashboard.py audit.py password.py
+│   │   ├── log.py manual.py deps.py
+│   ├── services/            # 业务逻辑层
+│   │   ├── auth_service.py user_service.py device_service.py
+│   │   ├── document_service.py approval_service.py
+│   │   ├── maintenance_service.py spare_part_service.py
+│   │   ├── esign_service.py dashboard_service.py
+│   │   ├── audit_service.py settings_service.py
+│   │   └── bootstrap_service.py
+│   ├── schemas/             # Pydantic 请求/响应模型
+│   ├── models/              # SQLAlchemy ORM 模型
+│   │   ├── esign.py         # ElectronicSignature + ESignLockout
+│   │   ├── document.py      # Document + DocumentVersion
+│   │   └── ...
+│   ├── middleware/          # rbac.py 权限拦截、audit.py 审计记录
+│   ├── core/                # config.py、permissions.py、security.py
+│   ├── db/                  # session.py 引擎/会话、schema.py 幂等补列
+│   └── utils/               # excel_export.py 统一 Excel 导出
+├── alembic.ini              # Alembic CLI 配置（sqlalchemy.url 为占位，env.py 运行时覆盖）
+├── alembic/versions/        # 迁移脚本（001 初始、002 签名合规、003 变更原状态）
+├── frontend/src/
+│   ├── api/                 # Axios 封装（按模块）
+│   ├── pages/               # 16 个页面组件
+│   ├── router/index.js      # 路由与守卫
+│   └── styles/theme.css     # 全局样式与响应式
+├── docs/                    # 文档
+├── backend/tests/           # pytest 测试
+├── dms.db                   # 默认 SQLite 数据库
+└── .env.example             # 环境变量示例
 ```
 
 ---
 
 ## 开发工作流
 
-### 日常开发流程
-
 ```
-1. 拉取最新代码
-   git pull origin main
-
-2. 确认数据库状态
-   python -c "from database import init_db; init_db()"
-
-3. 启动开发服务器
-   python app.py
-
-4. 修改代码 → 浏览器刷新（开发模式自动检测变更）
-
-5. 提交代码
-   git add -A
-   git commit -m "feat: 描述你的改动"
-   git push origin main
+1. 拉取最新代码：git pull origin main
+2. 安装/更新依赖：pip install -r backend/requirements.txt
+3. 启动后端：uvicorn backend.app.main:app --port 8000 --reload
+4. 启动前端：cd frontend && npm run dev
+5. 修改代码 → 运行测试 → git commit → git push
 ```
 
-### 代码提交规范
-
-推荐 [Conventional Commits](https://www.conventionalcommits.org/) 格式：
+**提交规范**（Conventional Commits）：
 
 ```
-feat: 新增忘记密码功能
-fix: 修复 SQLite 语法残留导致 MySQL 报错
-refactor: 将 app.py 拆分为 Blueprint 模块化架构
-style: 统一下拉菜单样式
+feat: 新增提醒中心页面
+fix: 修复审计导出参数顺序错误
 docs: 更新 API 参考文档
-test: 添加电子签名模块测试
+test: 添加电子签名锁定测试
 ```
 
 ---
 
 ## 添加新功能
 
-### 添加新 Blueprint 模块
+### 后端：新增一个 API 模块
 
-**步骤 1**：创建 `blueprints/your_module.py`
-
-```python
-from flask import Blueprint, render_template
-from flask_login import login_required
-from database import get_db
-
-your_bp = Blueprint("your_module", __name__)
-
-@your_bp.route("/your-path")
-@login_required
-def your_view():
-    conn = get_db()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM your_table")
-    items = cur.fetchall()
-    conn.close()
-    return render_template("your_template.html", items=items)
-```
-
-**步骤 2**：在 `blueprints/__init__.py` 中导出
+**步骤 1**：创建 `backend/app/schemas/your_module.py`
 
 ```python
-from blueprints.your_module import your_bp
+from pydantic import BaseModel
+
+class ItemOut(BaseModel):
+    id: int
+    name: str
+    model_config = ConfigDict(from_attributes=True)
 ```
 
-**步骤 3**：在 `app.py` 的 `create_app()` 中注册
+**步骤 2**：创建 `backend/app/services/your_module.py`，写业务逻辑（不要放在 API 层）
+
+**步骤 3**：创建 `backend/app/api/your_module.py`
 
 ```python
-app.register_blueprint(your_bp)
+from fastapi import APIRouter, Depends
+router = APIRouter()
+
+@router.get("/", response_model=List[ItemOut])
+def list_items(db: Session = Depends(get_db),
+               current_user: User = get_current_user):
+    return your_service.list_items(db)
 ```
 
-### 添加新数据表
-
-**步骤 1**：在 `database.py` 的 `init_db()` 中添加 DDL
+**步骤 4**：在 `backend/app/main.py` 注册路由
 
 ```python
-if DB_TYPE == "mysql":
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS your_table (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            name VARCHAR(200) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    """)
-else:
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS your_table (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            created_at TEXT DEFAULT (datetime('now'))
-        )
-    """)
+from backend.app.api import your_module as your_router
+app.include_router(your_router.router, prefix="/api/v1/your-module", tags=["your_module"])
 ```
 
-**步骤 2**：在 `templates/` 中创建对应的页面模板
+**步骤 5**：如需新的路径权限，在 `backend/app/middleware/rbac.py` 的映射中补充
 
-**步骤 3**：在 `tests/` 中添加数据表存在性测试
+### 前端：接入新功能
+
+1. 在 `frontend/src/api/` 创建对应的 JS 封装（Axios 实例来自 `api/auth.js`）
+2. 在 `frontend/src/pages/` 创建 Vue 组件
+3. 在 `frontend/src/router/index.js` 添加路由
+4. 在 `frontend/src/pages/Layout.vue` 添加菜单项与 `PAGE_NAMES` 映射
+
+### 添加新数据表 / 字段
+
+1. 在 `backend/app/models/` 定义 ORM 模型
+2. 在 `backend/app/models/__init__.py` 导入（否则 `create_all()` 不会建表）
+3. 编写 Alembic 迁移：`py -3 -m alembic revision -m "add xxx"`（依赖根目录 `alembic.ini`；真实 URL 由 `alembic/env.py` 从 `settings` 注入，不要在 ini 里写生产凭据）
+4. **如果是给已有表加列**，必须同步更新 `backend/app/db/schema.py` 的 `EVOLUTIONARY_COLUMNS`——本项目实际靠 `create_all()` 建表，它不会给已存在的表加列，启动时的幂等补列才是老库升级的关键路径
+
+> 新增带唯一约束的字段（如 `device_code`）时，服务层需先做重复预检再落库，否则会抛 `IntegrityError` 变成 500。
 
 ---
 
 ## 数据库操作规范
 
-### 获取连接
+### 获取会话
 
 ```python
-from database import get_db
+from backend.app.db.session import SessionLocal
 
-conn = get_db()
-cur = conn.cursor()
-# ... 数据库操作 ...
-conn.close()
+with SessionLocal() as db:
+    items = db.query(Item).all()
 ```
 
-### 跨数据库兼容的 SQL 写法
+API 层通过 `db: Session = Depends(get_db)` 注入，不要自己创建会话。
 
-| 操作 | SQLite | MySQL |
-|------|--------|-------|
-| 当前时间 | `datetime('now')` | `NOW()` |
-| 提取年份 | `strftime('%Y', col)` | `YEAR(col)` |
-| 占位符 | `?` | `%s` |
-| 自增主键 | `INTEGER PRIMARY KEY AUTOINCREMENT` | `INT AUTO_INCREMENT PRIMARY KEY` |
-
-**必须使用 `DB_TYPE` 分支**来编写跨数据库兼容的 SQL：
+### 权限依赖
 
 ```python
-if DB_TYPE == "mysql":
-    cur.execute("SELECT YEAR(created_at) FROM devices")
-else:
-    cur.execute("SELECT strftime('%Y', created_at) FROM devices")
+from backend.app.api.deps import require_role, require_admin
+from backend.app.core.permissions import ROLE_QA
+
+# require_role() 已返回 Depends 对象，直接赋值
+current_user: User = require_role(*ROLE_QA)
+current_user: User = require_admin
 ```
+
+> ⚠️ 不要再包一层 `Depends(require_role(...))`，会导致 "not callable" 错误。
 
 ### 系统设置读写
 
 ```python
-from database import get_system_setting, set_system_setting
+from backend.app.services.settings_service import get_setting_value, set_setting
 
-# 读取
-enabled = get_system_setting("borrowing_enabled")  # 返回字符串或 None
-
-# 写入
-set_system_setting("borrowing_enabled", "true")
+enabled = get_setting_value(db, "borrowing_enabled", default="true")
+set_setting(db, "borrowing_enabled", "false", current_user=current_user)
 ```
 
-### 事务使用
+### 事务
 
 ```python
-conn = get_db()
 try:
-    cur = conn.cursor()
-    cur.execute("INSERT INTO ...")
-    cur.execute("UPDATE ...")
-    conn.commit()
+    db.add(item)
+    db.commit()
 except Exception:
-    conn.rollback()
+    db.rollback()
     raise
-finally:
-    conn.close()
 ```
 
 ---
 
 ## 前端开发规范
 
-### CSS 架构约定
+### 组件与样式
 
-修改样式时，按以下层级确定写入位置：
+- 优先使用 Element Plus 组件（`el-table`、`el-dialog`、`el-form`）
+- 全局样式写入 `frontend/src/styles/theme.css`；页面专属样式放 `<style scoped>`
+- 响应式：768px 以下表格首列吸附（`.table-card`）、低频列隐藏（`.low-priority-col`）
+- API 调用统一放 `src/api/*.js`，不要在组件里直接写 `fetch`
 
-1. **全局变量** → `variables.css`
-2. **基础元素** → `base.css`
-3. **布局结构** → `layout.css`
-4. **UI 组件** → `components.css`
-5. **特定页面** → `pages.css` 或页面内 `<style>` 块
+### 认证与路由
 
-### 表单元素约定
+- 除 `/login` 外所有路由需要 token；管理员页加 `meta: { requiresAdmin: true }`
+- 令牌存 `localStorage` 的 `access_token` / `refresh_token`
+- 401 由 Axios 拦截器处理自动刷新
 
-- input 文本输入：`class="form-control"`
-- select 下拉菜单：`class="form-select"`（不要同时添加 `form-control`）
-- 小尺寸变体：`class="form-control-sm"` / `class="form-select form-select-sm"`
-- 筛选栏中的表单元素会在 `filter-bar` 容器中自动适配高度
+### 用户手册
 
-### JavaScript 约定
-
-- 使用原生 JavaScript（无 jQuery 依赖）
-- 弹窗操作使用 `showModal()` / `hideModal()` 模式
-- API 调用使用 `fetch()` + Promise 链
-- Icon 初始化：页面加载后调用 `lucide.createIcons()`
-
-### 模板约定
-
-- 所有页面继承 `base.html`（登录页除外）
-- 页面标题使用 `page-hero` 组件
-- 数据表格使用 `data-table-header` + `table` 组合
-- 筛选栏使用 `filter-bar` 或 `form-row-inline` 容器
-- 弹窗模态框放在页面底部，通过 JS 控制显示
+`docs/使用手册.md` 由后端 `/api/v1/user-manual` 渲染，按 mtime 缓存。修改 Markdown 后下一次打开手册页即生效，无需重启后端或重新构建前端。
 
 ---
 
@@ -362,115 +260,84 @@ finally:
 ### 运行测试
 
 ```bash
-# 运行所有测试
-python -m pytest tests/ -v
+# 从项目根目录运行（本机 Python 3.12）
+py -3 -m pytest backend/tests/ -q
 
-# 运行特定模块测试
-python -m pytest tests/test_esign.py -v
-
-# 运行特定测试函数
-python -m pytest tests/test_esign.py::test_sign_verify -v
+# 运行特定测试
+py -3 -m pytest backend/tests/test_esign.py -q
 ```
 
-### 测试文件清单
+### 当前基线
 
-| 文件 | 测试对象 | 用例数 |
-|------|----------|--------|
-| `test_api.py` | API 端点集成测试 | - |
-| `test_auth.py` | 登录/注销/权限 | - |
-| `test_esign.py` | 电子签名验证 | 14 |
-| `test_maintenance.py` | 维护计划/记录 | - |
-| `test_password_and_bell.py` | 密码重置 + 提醒 | - |
+截至 2026-12-09：29 个用例，**28 通过 / 1 失败**。失败项 `test_device_status_change_request` 引用模型中不存在的 `current_status` 字段，属于既有基线问题，与功能对齐改动无关。
 
 ### 编写测试规范
 
 ```python
-import pytest
-from app import create_app
-
-@pytest.fixture
-def client():
-    app = create_app()
-    app.config["TESTING"] = True
-    with app.test_client() as client:
-        yield client
-
-def test_your_feature(client):
+def test_something(client, db_session):
     # 1. 准备数据
-    # 2. 执行操作
-    # 3. 断言结果
-    response = client.get("/your-path")
+    # 2. 执行请求
+    # 3. 断言状态码与响应字段
     assert response.status_code == 200
 ```
+
+夹具见 `backend/tests/conftest.py`。测试文件是临时验收工具，验收通过后按项目约定删除本次新增的测试文件再提交。
 
 ---
 
 ## 日志与调试
 
-### 日志文件位置
-
 | 日志 | 路径 | 内容 |
 |------|------|------|
-| 应用日志 | `logs/app.log` | 请求、SQL 执行、业务流程 |
-| 错误日志 | `logs/error.log` | 异常堆栈、启动错误 |
-| 审计日志 | `audit_logs` 表 | 用户操作审计追踪 |
+| 应用日志 | `logs/app.log` | 请求（含 trace_id）、SQL、业务流程 |
+| 错误日志 | `logs/error.log` | 异常堆栈、500 错误 |
+| 审计日志 | `audit_logs` 表 | 用户关键操作 |
 
-### 常用调试命令
+每个请求的响应头带 `X-Trace-Id`，5xx 与 422 响应体也含 `trace_id`，可用它grep 日志定位：
 
 ```bash
-# 实时查看应用日志
-tail -f logs/app.log
-
-# 搜索错误
-grep -i "error\|exception" logs/app.log
-
-# 查看最近的 50 条日志
-tail -n 50 logs/app.log
+grep "a1b2c3d4e5f6" logs/app.log
 ```
+
+前端 JS 错误通过 `POST /api/v1/log/js-error` 上报，同样带 trace_id。
 
 ---
 
 ## 常见问题
 
-### 启动报错：`ImportError: No module named 'flask'`
+### 启动报 `ModuleNotFoundError: No module named 'fastapi'`
 
-确保已激活虚拟环境：
+确认已激活虚拟环境并从**项目根目录**安装依赖：`pip install -r backend/requirements.txt`。
 
-```bash
-.venv\Scripts\activate  # Windows
-pip install -r requirements.txt
-```
+### 数据库报错 `no such column`
 
-### 数据库报错 `no such table`
+旧库缺少新增列。启动时 `ensure_evolutionary_columns()` 会自动补列；确认后端已重启。若是全新字段，检查是否已加入 `EVOLUTIONARY_COLUMNS`。
 
-运行数据库初始化：
+### `require_role` 报错 not callable
 
-```bash
-python -c "from database import init_db; init_db()"
-```
+检查是否多包了一层 `Depends()`，见[权限依赖](#权限依赖)。
+
+### 用户手册页显示"渲染失败"
+
+安装 `markdown`：`pip install markdown`。
+
+### 前端空白页
+
+确认 `frontend` 已 `npm install`，Vite 端口 5173 未被占用；浏览器控制台查看是否有 JS 错误上报。
 
 ### 端口被占用
 
 ```bash
 # Windows
-netstat -ano | findstr :5000
-
+netstat -ano | findstr :8000
 # Linux
-lsof -i :5000
+lsof -i :8000
 ```
 
-### MySQL 连接失败
+### 导出 Excel 报 int 不是 iterable
 
-1. 检查 `.env` 文件中的数据库配置
-2. 确认 MySQL 服务正在运行
-3. 如不需要 MySQL，删除或注释 `.env` 中的数据库配置，
-   系统会自动降级到 SQLite
-
-### CSS 修改不生效
-
-浏览器缓存可能持有旧版本。在 `base.html` 中已使用 `?v=2` 查询参数做缓存破坏。
-如果仍然不生效，在对应 CSS 链接后手动更新版本号。
+检查 `export_to_excel_bytes()` 参数顺序：`(prefix, title, headers, rows, column_widths)`。
 
 ---
 
-*本文档随项目演进持续更新。如有疑问，请查阅 [架构文档](./ARCHITECTURE.md) 或提交 Issue。*
+*相关阅读：[架构文档](./ARCHITECTURE.md) · [API 参考](./API_REFERENCE.md) · [部署指南](./DEPLOYMENT.md)。*

@@ -36,12 +36,14 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
 |------|------|------|
 | **后端框架** | FastAPI 0.115 | 异步 Python Web 框架，自动生成 OpenAPI 文档 |
 | **ORM** | SQLAlchemy 2.0 | 声明式模型，连接池管理 |
-| **数据库** | MySQL 8.0 | 生产级关系型数据库 |
+| **数据库** | SQLite（默认）/ MySQL 8.0（可选） | SQLite 零配置开发，MySQL 可通过环境变量启用 |
 | **认证** | JWT (python-jose) | Access Token + Refresh Token 双令牌机制 |
 | **密码** | passlib bcrypt + werkzeug | 兼容旧版 scrypt 哈希，新密码使用 bcrypt |
 | **前端框架** | Vue 3.5 + Vite | Composition API，极速开发体验 |
 | **UI 组件** | Element Plus 2.9 | 企业级 Vue 3 组件库 |
 | **迁移工具** | Alembic | 数据库版本管理与增量迁移 |
+| **Excel 导出** | openpyxl | 统一蓝底表头 / 冻结首行 / 自动筛选 |
+| **文档渲染** | Markdown | 应用内用户手册实时渲染（mtime 缓存） |
 
 ---
 
@@ -51,15 +53,17 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
 
 | 模块 | 功能 | 说明 |
 |------|------|------|
-| **设备管理** | 新增/编辑/停用/报废 | 完整的设备生命周期管理 |
-| **设备看板** | 状态统计与列表 | 可视化设备分布情况 |
-| **设备变更** | 状态变更审批流 | 设备状态变更需审批+电子签名 |
-| **设备维护** | 维护计划与执行 | 预防性维护管理，支持备件消耗 |
-| **备件管理** | 库存/入库/消耗/预警 | 加权平均价计算，库存自动预警 |
-| **文档中心** | 上传/下载/版本控制 | 支持多版本文档管理 |
-| **借阅管理** | 借出/归还/审批 | 文档资产追踪 |
-| **审批流程** | 多级审批+电子签名 | 数字化审批体验 |
+| **设备管理** | 新增/编辑/7 状态管理 | 完整的设备生命周期管理 |
+| **设备变更** | 状态变更审批流 | 变更申请 + 审批 + 电子签名 |
+| **设备维护** | 维护计划与执行 | 预防性维护，支持备件消耗与历史导出 |
+| **备件管理** | 库存/入库/消耗/预警/成本统计 | 加权平均价、批量消耗、Excel 导出 |
+| **文档中心** | 上传/下载/版本历史 | 旧版本自动归档，不可变快照可下载 |
+| **借阅管理** | 借出/归还 | 文档资产追踪，逾期提醒 |
+| **审批流程** | 审批 + 强制电子签名 | 密码二次验证，3 次失败锁定 5 分钟 |
 | **仪表盘** | 统计概览 | 设备/维护/备件数据汇总 |
+| **提醒中心** | 六类待办聚合 | 校准/维护到期、待审批、借阅、备件预警、待变更 |
+| **审计日志** | 多维筛选 + Excel 导出 | 时间/目标类型筛选，导出行为留痕 |
+| **用户手册** | 系统内 Markdown 渲染 | 修改文档后实时生效，无需重启 |
 
 ### 角色权限
 
@@ -85,7 +89,7 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
 
 - Python 3.12+
 - Node.js 16+
-- MySQL 8.0+
+- SQLite（默认，无需单独安装数据库）；MySQL 8.0+（可选）
 
 ### 安装步骤
 
@@ -96,14 +100,14 @@ python -m venv .venv
 # source .venv/bin/activate  # Linux/Mac
 
 # 2. 安装后端依赖
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 
-# 3. 配置环境变量（复制示例文件并修改）
+# 3. 可选：配置环境变量（复制示例文件并修改）
 cp .env.example .env
-# 编辑 .env，配置 DATABASE_URL、SECRET_KEY 等
+# 默认使用项目根目录的 dms.db；如使用 MySQL，编辑 DATABASE_URL
 
-# 4. 初始化数据库（创建库、导入表结构）
-# 确保 MySQL 已运行，然后启动后端会自动建表
+# 4. 启动后端时会自动创建所需数据表
+# 使用 MySQL 时，先创建数据库并在 .env 中配置连接地址
 ```
 
 ### 启动项目
@@ -137,12 +141,14 @@ npm run dev
 
 ### 默认账号
 
+首次启动时，系统会自动创建以下账号：
+
 | 角色 | 用户名 | 密码 |
 |------|--------|------|
 | 管理员 | admin | admin123 |
 | 设备工程师 | user | user123 |
 
-> 首次登录后请立即修改默认密码。
+> 默认账号首次登录会在响应中标记为需修改密码，请登录后到个人资料设置强密码。已有账号的密码不会被启动流程重置。
 
 ---
 
@@ -167,6 +173,9 @@ EquipmentManagement-Django/
 │       │   ├── dashboard.py     # 仪表盘
 │       │   ├── audit.py         # 审计日志
 │       │   ├── password.py      # 密码管理
+│       │   ├── maintenance_export.py  # 维护类 Excel 导出
+│       │   ├── manual.py        # 用户手册 HTML 渲染
+│       │   ├── log.py           # 前端 JS 错误上报
 │       │   └── deps.py          # 依赖注入（get_db, get_current_user）
 │       ├── services/            # 业务逻辑层
 │       │   ├── auth_service.py  # 认证服务
@@ -183,7 +192,8 @@ EquipmentManagement-Django/
 │       │   ├── maintenance.py   # 维护计划/记录/维修记录
 │       │   ├── spare_part.py    # 备件/入库/消耗/预警
 │       │   ├── borrowing.py     # 借阅记录
-│       │   ├── esign.py         # 电子签名
+│       │   ├── esign.py         # 电子签名 + 锁定表
+│       │   ├── document.py      # 文档 + 版本快照
 │       │   ├── device_change.py # 设备状态变更请求
 │       │   ├── audit.py         # 审计日志/系统设置
 │       │   └── password_reset.py
@@ -193,8 +203,11 @@ EquipmentManagement-Django/
 │       ├── core/                # 核心配置
 │       │   ├── config.py        # 应用配置（从 .env 加载）
 │       │   └── security.py      # 密码哈希、JWT 令牌
-│       └── db/
-│           └── session.py       # 数据库引擎与会话工厂
+│       ├── db/
+│       │   ├── session.py       # 数据库引擎与会话工厂
+│       │   └── schema.py        # 幂等列迁移（旧库自动补列）
+│       └── utils/
+│           └── excel_export.py  # 统一 Excel 导出（蓝底表头/冻结首行）
 │
 ├── frontend/                    # Vue 3 前端
 │   ├── src/
@@ -205,12 +218,15 @@ EquipmentManagement-Django/
 │   ├── package.json             # 前端依赖
 │   └── vite.config.js           # Vite 构建配置
 │
-├── alembic/                     # 数据库迁移
+├── alembic.ini                  # Alembic CLI 配置（URL 由 env.py 注入）
+├── alembic/versions/            # 迁移：001 初始 / 002 签名合规 / 003 变更原状态
 ├── docs/                        # 文档
 │   ├── 使用手册.md
 │   ├── ARCHITECTURE.md
 │   ├── DEVELOPMENT.md
-│   └── DEPLOYMENT.md
+│   ├── DEPLOYMENT.md
+│   ├── API_REFERENCE.md
+│   └── 功能对比报告.md
 │
 ├── .env                         # 环境变量（不提交到版本控制）
 ├── .env.example                 # 环境变量示例
@@ -241,26 +257,36 @@ http://localhost:8000/docs
 | 维护 | `/api/v1/maintenance` | 维护计划/记录/维修 |
 | 备件 | `/api/v1/spare-parts` | 备件库存/入库/消耗/预警 |
 | 借阅 | `/api/v1/borrowing` | 文档借阅管理 |
-| 签名 | `/api/v1/esign` | 电子签名 |
-| 审计 | `/api/v1/audit` | 审计日志查询 |
-| 仪表盘 | `/api/v1/dashboard` | 统计数据 |
+| 签名 | `/api/v1/esign` | 签名记录、锁定状态、管理员解锁 |
+| 审计 | `/api/v1`（无子前缀） | 审计日志筛选/导出、系统设置、全局搜索 |
+| 仪表盘 | `/api/v1/dashboard` | 统计数据、提醒中心聚合 |
 | 密码 | `/api/v1/password` | 密码重置 |
+| 设备变更 | `/api/v1/device-changes` | 状态变更申请与审批 |
+| 维护导出 | `/api/v1/maintenance-export` | 维护计划/历史/维修 Excel 导出 |
+| 用户手册 | `/api/v1/user-manual` | Markdown 渲染 HTML |
+| 日志 | `/api/v1/log` | 前端 JS 错误上报 |
+
+完整端点清单见 [API 参考文档](docs/API_REFERENCE.md)。
 
 ---
 
 ## 数据库
 
-### 环境变量配置
+### 数据库配置
 
-`.env` 文件示例：
+默认使用 SQLite，数据库文件为项目根目录下的 `dms.db`，启动时自动创建。无需配置即可开发。
+
+如需切换到 MySQL，在根目录 `.env` 中设置连接 URL：
 
 ```env
-DATABASE_URL=mysql+pymysql://root:Mysql%402025Root@127.0.0.1:3306/dms_db
+DATABASE_URL=mysql+pymysql://dms_user:your_password@127.0.0.1:3306/dms_db
 SECRET_KEY=your-secret-key-here
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 REFRESH_TOKEN_EXPIRE_MINUTES=10080
 ```
+
+MySQL 数据库需要预先创建；SQLAlchemy 连接池配置仍可通过 `DB_POOL_SIZE`、`DB_MAX_OVERFLOW`、`DB_POOL_RECYCLE` 和 `DB_POOL_PRE_PING` 调整。
 
 ### 数据库表
 
@@ -268,7 +294,7 @@ REFRESH_TOKEN_EXPIRE_MINUTES=10080
 |------|------|
 | `users` | 用户表（含角色、权限、电子邮箱等） |
 | `devices` | 设备表 |
-| `documents` | 文档表 |
+| `documents` / `document_versions` | 文档表与不可变版本快照 |
 | `approvals` / `approval_steps` | 审批流程 |
 | `maintenance_plan` / `maintenance_record` / `repair_record` | 维护 |
 | `spare_parts` / `spare_part_inbounds` / `spare_part_consumptions` / `spare_part_alerts` | 备件 |
@@ -286,7 +312,8 @@ REFRESH_TOKEN_EXPIRE_MINUTES=10080
 | 问题 | 解决方案 |
 |------|----------|
 | 启动报 MySQL 连接错误 | 确保 MySQL 服务已启动，`.env` 中 `DATABASE_URL` 配置正确 |
-| `Unknown column` 错误 | 数据库表缺少字段，需要执行 `ALTER TABLE` 或使用 Alembic 迁移 |
+| `no such column` 错误 | 旧库缺少新增列；重启后端，`schema.py` 会自动补列 |
+| 用户手册页显示「渲染失败」 | 缺少依赖，执行 `pip install markdown` |
 | 登录报密码错误 | 检查 `SECRET_KEY` 是否与旧版一致；scrypt 哈希已兼容 |
 | 前端页面空白 | 确认 `frontend` 已 `npm install`，且 Vite 端口未被占用 |
 | CORS 错误 | 后端已配置 `localhost:5173` 和 `localhost:3000` 为允许源 |

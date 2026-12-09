@@ -75,6 +75,87 @@ def create_spare_part(
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+# ---- Statistics / batch / export (must precede /{part_id}) ----
+
+from pydantic import BaseModel
+from fastapi.responses import Response
+
+
+class BatchConsumeItem(BaseModel):
+    spare_part_id: int
+    quantity: int
+    batch_no: str = None
+
+
+class BatchConsumeRequest(BaseModel):
+    items: List[BatchConsumeItem]
+    remark: str = None
+
+
+@router.get("/stats")
+def get_cost_statistics(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    part_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return spare-part consumption cost statistics."""
+    return spare_part_service.cost_statistics(
+        db, start_date=start_date, end_date=end_date, part_id=part_id,
+    )
+
+
+@router.post("/batch-consume")
+def batch_consume_parts(
+    payload: BatchConsumeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Consume multiple spare parts in one transaction."""
+    try:
+        results = spare_part_service.batch_consume(
+            db,
+            items=[i.model_dump() for i in payload.items],
+            remark=payload.remark,
+            current_user=current_user,
+        )
+        return {"count": len(results)}
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/export")
+def export_spare_parts(
+    category: Optional[str] = None,
+    search: Optional[str] = None,
+    stock_filter: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Export spare parts as styled XLSX."""
+    from backend.app.utils.excel_export import export_to_excel_bytes
+
+    parts = spare_part_service.list_spare_parts(
+        db, category=category, search=search, stock_filter=stock_filter,
+    )
+    headers = ["编码", "名称", "分类", "规格", "单位", "品牌", "当前库存",
+               "安全下限", "安全上限", "加权均价", "供应商", "备注"]
+    widths = [16, 24, 12, 18, 8, 16, 12, 12, 12, 14, 20, 30]
+    rows = [
+        [p.code, p.name, p.category, p.specification, p.unit, p.brand,
+         p.current_stock, p.safety_stock_min, p.safety_stock_max,
+         float(p.weighted_avg_price or 0), p.supplier_name, p.remark]
+        for p in parts
+    ]
+    content, filename = export_to_excel_bytes("spare_parts", "备件库存", headers, rows, widths)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/{part_id}", response_model=SparePartOut)
 def get_spare_part(part_id: int, db: Session = Depends(get_db)):
     """Return a spare part by ID."""

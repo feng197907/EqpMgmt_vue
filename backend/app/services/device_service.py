@@ -88,6 +88,14 @@ def update_device(
 
     before = {"device_code": device.device_code, "status": device.status}
     if device_code is not None:
+        # device_code 有数据库唯一约束；不预检查会让 IntegrityError 冒泡成 500。
+        duplicate = (
+            db.query(Device)
+            .filter(Device.device_code == device_code, Device.id != device_id)
+            .first()
+        )
+        if duplicate:
+            raise ValueError("Device code already exists")
         device.device_code = device_code
     if device_name is not None:
         device.device_name = device_name

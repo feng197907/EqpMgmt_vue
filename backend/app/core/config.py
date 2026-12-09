@@ -9,12 +9,7 @@ load_dotenv(_project_root / ".env")
 
 
 class Settings:
-    """Application settings loaded from environment variables.
-
-    MySQL is the sole supported database backend.  SQLite support has been
-    removed; any ``DATABASE_URL`` that starts with ``sqlite`` will raise a
-    ``ValueError`` at startup.
-    """
+    """Application settings loaded from environment variables."""
 
     def __init__(self) -> None:
         # ── Security ──────────────────────────────────────────────────
@@ -27,23 +22,15 @@ class Settings:
             os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", 60 * 24 * 7)
         )
 
-        # ── MySQL Connection Pool ─────────────────────────────────────
-        # Default DATABASE_URL points to a local MySQL instance.
-        # Override via the DATABASE_URL environment variable in production.
-        default_mysql_url = "mysql+pymysql://root:password@127.0.0.1:3306/dms_db"
+        # ── Database ─────────────────────────────────────────────────
+        # SQLite is zero-configuration for local development. Set DATABASE_URL
+        # to a MySQL URL when using a MySQL server.
+        default_sqlite_url = f"sqlite:///{(_project_root / 'dms.db').as_posix()}"
         self.SQLALCHEMY_DATABASE_URL: str = os.environ.get(
-            "DATABASE_URL", default_mysql_url
+            "DATABASE_URL", default_sqlite_url
         )
 
-        # Reject SQLite URLs explicitly
-        if self.SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
-            raise ValueError(
-                "SQLite is no longer supported. "
-                "Please set DATABASE_URL to a MySQL connection string, "
-                "e.g. mysql+pymysql://user:pass@host:3306/dbname"
-            )
-
-        # ── MySQL Pool Settings ───────────────────────────────────────
+        # ── Connection Pool ──────────────────────────────────────────
         self.DB_POOL_SIZE: int = int(os.environ.get("DB_POOL_SIZE", 10))
         self.DB_MAX_OVERFLOW: int = int(os.environ.get("DB_MAX_OVERFLOW", 20))
         self.DB_POOL_RECYCLE: int = int(os.environ.get("DB_POOL_RECYCLE", 3600))

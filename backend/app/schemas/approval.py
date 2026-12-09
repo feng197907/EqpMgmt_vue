@@ -41,5 +41,10 @@ class ApprovalStepOut(BaseModel):
 
 
 class ApprovalDecision(BaseModel):
-    """Schema for approving or rejecting an approval request."""
+    """Schema for approving or rejecting an approval request.
+
+    ``password`` is the approver's login password, re-verified as an
+    electronic signature (21 CFR Part 11) before the decision takes effect.
+    """
     comment: Optional[str] = None
+    password: str = ""

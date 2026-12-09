@@ -1,6 +1,6 @@
 # DMS 系统架构文档
 
-> 版本：v2.0 | 更新：2026-05-25 | 适用于模块化重构后的架构
+> 版本：v3.0 | 更新：2026-12-09 | 适用：FastAPI + Vue 3 前后端分离架构
 
 ---
 
@@ -8,63 +8,67 @@
 
 1. [架构概览](#架构概览)
 2. [分层设计](#分层设计)
-3. [Blueprint 模块](#blueprint-模块)
+3. [API 模块清单](#api-模块清单)
 4. [数据层](#数据层)
 5. [权限系统](#权限系统)
-6. [模板渲染与静态资源](#模板渲染与静态资源)
+6. [前端架构](#前端架构)
 7. [关键设计决策](#关键设计决策)
+8. [合规与安全机制](#合规与安全机制)
 
 ---
 
 ## 架构概览
 
-DMS 采用 **Flask 应用工厂 + Blueprint 模块化** 架构，遵循关注点分离原则。
+DMS 采用 **FastAPI + Vue 3 前后端分离** 架构，后端遵循「路由 → 服务 → 模型」分层，前端使用 Vue Router + Element Plus 构建 SPA。
 
 ```
-┌─────────────────────────────────────────────────────┐
-│                    浏览器客户端                       │
-├─────────────────────────────────────────────────────┤
-│  HTTP Request                                       │
-│  ▼                                                  │
-│  ┌─────────┐                                        │
-│  │ app.py   │  工厂函数 create_app()                  │
-│  │ (入口)    │  · 注册 Blueprint                      │
-│  └────┬─────┘  · 初始化 Flask-Login                  │
-│       │         · 注入全局上下文                       │
-│       ▼         · 初始化数据库                         │
-│  ┌─────────────────────────────────────────────┐    │
-│  │           Blueprints (14 个模块)               │    │
-│  │  ┌────────┐ ┌──────────┐ ┌──────────┐        │    │
-│  │  │ auth   │ │ devices  │ │ documents│  ...   │    │
-│  │  └───┬────┘ └────┬─────┘ └────┬─────┘        │    │
-│  └──────┼───────────┼────────────┼──────────────┘    │
-│         │           │            │                    │
-│         ▼           ▼            ▼                    │
-│  ┌─────────────────────────────────────────────┐    │
-│  │         database.py（数据访问层）              │    │
-│  │  get_db() / init_db() / get_system_setting() │    │
-│  │  ┌──────────┐          ┌──────────┐          │    │
-│  │  │  SQLite   │  ←──→   │  MySQL    │         │    │
-│  │  │ (开发环境) │  运行时   │ (生产环境) │         │    │
-│  │  └──────────┘  切换    └──────────┘          │    │
-│  └─────────────────────────────────────────────┘    │
-│                                                      │
-│  ┌─────────────────────────────────────────────┐    │
-│  │         Templates (Jinja2 模板引擎)           │    │
-│  │  base.html → 页面模板 → 组件模板              │    │
-│  └─────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│                    浏览器（Vue 3 SPA）                      │
+│  ┌────────────┐  ┌────────────┐  ┌────────────┐          │
+│  │ pages/     │  │ router/    │  │ api/       │          │
+│  │ 16 个页面   │  │ 路由守卫    │  │ Axios 封装 │          │
+│  └─────┬──────┘  └────────────┘  └─────┬──────┘          │
+│        └──────────────┬─────────────────┘                 │
+│                       │ HTTP / JWT Bearer                 │
+├───────────────────────┼──────────────────────────────────┤
+│                       ▼                                  │
+│  ┌────────────────────────────────────────────────────┐  │
+│  │ FastAPI 应用（main.py）                             │  │
+│  │ · lifespan：建表 / 幂等补列 / 默认账号               │  │
+│  │ · 中间件：trace_id → RBAC → Audit → CORS            │  │
+│  │ · 全局异常处理：500 / 422 带 trace_id               │  │
+│  └───────────────────────┬────────────────────────────┘  │
+│                          ▼                               │
+│  ┌────────────────────────────────────────────────────┐  │
+│  │ API 路由层（backend/app/api/，17 个路由模块）        │  │
+│  │ 参数校验 / 权限依赖 / 响应封装                       │  │
+│  └───────────────────────┬────────────────────────────┘  │
+│                          ▼                               │
+│  ┌────────────────────────────────────────────────────┐  │
+│  │ 服务层（services/）                                  │  │
+│  │ 业务规则：审批 / 签名 / 库存 / 统计 / 导出             │  │
+│  └───────────────────────┬────────────────────────────┘  │
+│                          ▼                               │
+│  ┌────────────────────────────────────────────────────┐  │
+│  │ 模型层（models/）+ Schemas（Pydantic）               │  │
+│  └───────────────────────┬────────────────────────────┘  │
+│                          ▼                               │
+│  ┌────────────────────────────────────────────────────┐  │
+│  │ SQLAlchemy 2.0 → SQLite（默认）/ MySQL（可选）       │  │
+│  └────────────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────────────┘
 ```
 
 ### 架构特点
 
 | 特点 | 说明 |
 |------|------|
-| **工厂模式** | `create_app()` 延迟创建实例，支持多环境配置 |
-| **模块化** | 14 个 Blueprint 独立路由，按功能域划分 |
-| **双数据库** | SQLite（开发零配置）+ MySQL（生产高性能） |
-| **SSR 渲染** | Jinja2 服务端模板渲染，无 SPA 框架 |
-| **RBAC 权限** | 7 角色 × 22 权限粒度的访问控制 |
+| **前后端分离** | Vue 3 SPA 通过 REST API 访问后端，JWT 无状态认证 |
+| **分层清晰** | Controller 不写业务逻辑，全部下沉到 `services/` |
+| **双数据库** | SQLite 零配置开发；`DATABASE_URL` 切换 MySQL |
+| **幂等迁移** | `create_all()` + `ensure_evolutionary_columns()` 兼容旧库；Alembic 管理版本 |
+| **RBAC** | 7 种角色，middleware 粗粒度 + API 层细粒度双重校验 |
+| **全链路可追溯** | trace_id 贯穿日志、审计表、前端错误上报 |
 
 ---
 
@@ -72,131 +76,104 @@ DMS 采用 **Flask 应用工厂 + Blueprint 模块化** 架构，遵循关注点
 
 ### 层职责划分
 
-```
-┌──────────────┐  路由分发、请求响应
-│  Blueprints  │  权限校验 @login_required
-│  (Controller)│  业务逻辑编排
-├──────────────┤
-│   Models     │  数据类定义（User, MaintenancePlan 等）
-│   (Domain)   │  不包含数据库操作
-├──────────────┤
-│  database.py │  SQL 执行、连接管理
-│   (Data)     │  跨存储引擎抽象（SQLite/MySQL）
-└──────────────┘
-```
+| 层 | 目录 | 职责 |
+|----|------|------|
+| 路由层 | `backend/app/api/` | 参数解析、权限依赖、调用服务、响应模型 |
+| 服务层 | `backend/app/services/` | 业务规则、事务编排、审计记录 |
+| Schema 层 | `backend/app/schemas/` | Pydantic 请求/响应模型，自动校验 |
+| 模型层 | `backend/app/models/` | SQLAlchemy ORM 表定义 |
+| 中间件 | `backend/app/middleware/` | RBAC 拦截、审计日志、trace_id |
+| 核心 | `backend/app/core/` | 配置、权限常量、JWT/密码哈希 |
+| 数据 | `backend/app/db/` | 引擎/会话、幂等列迁移 |
+| 工具 | `backend/app/utils/` | Excel 导出等公共工具 |
 
-### 应用入口 `app.py`
+> ⚠️ 后端业务代码**不要**在 `api/` 层写数据库查询或业务判断，统一放 `services/`。
+
+### 应用入口 `main.py`
 
 ```python
-def create_app():
-    app = Flask(__name__)
-    app.config["SECRET_KEY"] = SECRET_KEY
-    login_manager.init_app(app)
-
-    # 注册 14 个 Blueprint
-    app.register_blueprint(auth_bp)
-    app.register_blueprint(devices_bp)
-    # ... 共 14 个
-
-    init_db()                     # 自动建表
-    return app
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    import backend.app.models            # 注册所有表
+    Base.metadata.create_all(bind=engine)
+    from backend.app.db.schema import ensure_evolutionary_columns
+    ensure_evolutionary_columns(engine)  # 旧库补列
+    with SessionLocal() as db:
+        ensure_default_accounts(db)      # 默认账号
+    yield
 ```
+
+中间件顺序（后添加的先执行）：`CORSMiddleware` → `AuditMiddleware` → `RBACMiddleware` → `trace_id_middleware`。CORS 放最外层，确保 401/403 也带 CORS 头。
 
 ---
 
-## Blueprint 模块
+## API 模块清单
 
-### 完整清单（14 个模块）
+| 路由模块 | 前缀 | 核心功能 |
+|----------|------|----------|
+| `auth` | `/api/v1/auth` | 登录、刷新令牌、当前用户、个人资料、修改密码 |
+| `users` | `/api/v1/users` | 用户 CRUD |
+| `devices` | `/api/v1/devices` | 设备 CRUD |
+| `documents` | `/api/v1/documents` | 上传/下载/审批/版本历史 |
+| `approvals` | `/api/v1/approvals` | 文档审批（密码签名） |
+| `maintenance` | `/api/v1/maintenance` | 维护计划/记录/维修 |
+| `maintenance_export` | `/api/v1/maintenance-export` | 维护类 Excel 导出与全局列表 |
+| `spare_parts` | `/api/v1/spare-parts` | 备件 CRUD、入库/消耗、预警、成本统计、导出 |
+| `borrowing` | `/api/v1/borrowing` | 借阅/归还 |
+| `device_changes` | `/api/v1/device-changes` | 设备状态变更申请与审批 |
+| `dashboard` | `/api/v1/dashboard` | 统计、提醒中心、到期维护 |
+| `audit` | `/api/v1`（无子前缀） | 审计日志筛选/导出、系统设置、全局搜索 |
+| `esign` | `/api/v1/esign` | 签名记录、锁定状态、管理员解锁 |
+| `password` | `/api/v1/password` | 忘记密码与重置申请 |
+| `log` | `/api/v1/log` | 前端 JS 错误上报 |
+| `manual` | `/api/v1`（无子前缀） | 用户手册 HTML 渲染 |
 
-| Blueprint | 文件 | 路由前缀 | 核心功能 |
-|-----------|------|----------|----------|
-| `auth_bp` | `auth.py` | `/` | 登录/注销、设备列表首页、设备导出 |
-| `dashboard_bp` | `dashboard.py` | `/` | 数据看板、提醒中心、用户故事、审计日志、新增设备 |
-| `devices_bp` | `devices.py` | `/` | 设备详情、编辑、删除、状态变更、启用/停用 |
-| `documents_bp` | `documents.py` | `/` | 文档上传/下载/删除/提交审批、文档列表、文档历史、文档导出 |
-| `borrowing_bp` | `borrowing.py` | `/` | 文档借阅/归还、借阅列表 |
-| `approvals_bp` | `approvals.py` | `/` | 审批待办列表、审批决定 |
-| `device_changes_bp` | `device_changes.py` | `/` | 设备状态变更审批 |
-| `maintenance_bp` | `maintenance.py` | `/device/<int:device_id>/maintenance` | 维护计划 CRUD、维护记录、维修记录、历史查看、数据导出 |
-| `spare_part_bp` | `spare_part.py` | `/spare-parts` | 备件 CRUD、入库/消耗、库存预警、成本统计、数据导出 |
-| `users_bp` | `users.py` | `/` | 用户 CRUD、角色权限分配、启用/停用、删除 |
-| `settings_bp` | `settings.py` | `/` | 系统设置（借阅开关等） |
-| `password_bp` | `password.py` | `/` | 忘记密码、管理员密码重置 |
-| `search_bp` | `search.py` | `/search` | 全局搜索（设备/文档/备件） |
-| `esign_bp` | `esign.py` | `/esign` | 电子签名验证、签名记录、锁定检测 |
-
-### Blueprint 路由汇总
-
-| 模块 | 路由数 | 主要方法 |
-|------|--------|----------|
-| auth | 4 | GET, POST |
-| dashboard | 9 | GET, POST |
-| devices | 5 | GET, POST |
-| documents | 7 | GET, POST |
-| borrowing | 3 | GET, POST |
-| approvals | 2 | GET, POST |
-| device_changes | 2 | GET, POST |
-| maintenance | 17 | GET, POST, PUT, DELETE |
-| spare_part | 13 | GET, POST, PUT |
-| users | 5 | GET, POST |
-| settings | 1 | GET, POST |
-| password | 3 | GET, POST |
-| search | 2 | GET, POST |
-| esign | 5 | GET, POST |
-| **总计** | **78** | |
+业务路由约 78 条，完整清单见 [API_REFERENCE.md](./API_REFERENCE.md)。
 
 ---
 
 ## 数据层
 
-### 数据库架构
+### 数据表清单
 
+| 表名 | 说明 |
+|------|------|
+| `users` | 用户账号（角色、状态、必须改密标记） |
+| `devices` | 设备台账 |
+| `documents` | 文档记录（含 `current_version_id`、`change_reason`） |
+| `document_versions` | 文档版本不可变快照 |
+| `approval_requests` / `approval_steps` | 审批流程 |
+| `device_status_requests` | 设备状态变更请求 |
+| `maintenance_plans` / `maintenance_records` / `device_repair_records` | 维护 |
+| `spare_parts` / `spare_part_inbounds` / `spare_part_consumptions` / `spare_part_alerts` | 备件 |
+| `borrow_records` | 借阅记录 |
+| `electronic_signatures` | 电子签名（不可删） |
+| `esign_lockouts` | 签名失败锁定 |
+| `audit_logs` / `system_settings` | 审计与设置 |
+| `password_reset_requests` | 密码重置申请 |
+
+### SQLite / MySQL 兼容策略
+
+- `DATABASE_URL` 未设置时使用项目根目录 `dms.db`（SQLite），零配置启动
+- 设置 `mysql+pymysql://...` 切换到 MySQL，数据库需预先创建
+- SQLAlchemy ORM 屏蔽大部分方言差异；`.env` 可配置连接池参数
+
+### 幂等列迁移（重要约定）
+
+`Base.metadata.create_all()` **只会建新表，不会给已存在的表加列**。因此项目提供 `backend/app/db/schema.py`：
+
+```python
+EVOLUTIONARY_COLUMNS = (
+    ("documents", "current_version_id", "INTEGER"),
+    ("documents", "change_reason", "VARCHAR(1000)"),
+)
 ```
-┌─────────────────────────────────────┐
-│           database.py               │
-│  ┌─────────────────────────────┐   │
-│  │  DB_TYPE 自动检测             │   │
-│  │  · .env DB_TYPE=mysql       │   │
-│  │  · MySQL 连接可用性验证       │   │
-│  │  · 降级策略：MySQL→SQLite    │   │
-│  └─────────────────────────────┘   │
-│                                     │
-│  核心函数：                          │
-│  · get_db()      → 获取连接         │
-│  · init_db()     → 自动建表         │
-│  · get_system_setting() → 读取配置  │
-│  · set_system_setting() → 写入配置  │
-└─────────────────────────────────────┘
-```
 
-### 数据表清单（13 张表 + 系统设置表）
+每次启动检查并补齐缺失列，可重复执行。新增字段时**同时**更新：
 
-| 表名 | 说明 | 关键字段 |
-|------|------|----------|
-| `users` | 用户账号 | username, password_hash, role, permissions, is_active |
-| `devices` | 设备台账 | code, name, model, status, location, department |
-| `documents` | 文档记录 | title, doc_type, status, file_path, version, device_id |
-| `approval_requests` | 审批请求 | document_id, status, requested_by, decided_by |
-| `borrow_records` | 借阅记录 | document_id, borrower, borrow_date, return_date |
-| `device_status_requests` | 设备状态变更 | device_id, new_status, requested_by, decided_by |
-| `maintenance_plans` | 维护计划 | device_id, type, interval_days, next_date |
-| `maintenance_records` | 维护记录 | plan_id, result, executed_by, executed_at |
-| `repair_records` | 维修记录 | device_id, fault_description, repair_action |
-| `spare_parts` | 备件目录 | code, name, category, current_stock, weighted_avg_price |
-| `spare_part_inbounds` | 备件入库 | spare_part_id, quantity, unit_price, batch_no |
-| `spare_part_consumptions` | 备件消耗 | spare_part_id, quantity, related_record_type/id |
-| `spare_part_alerts` | 库存预警 | spare_part_id, alert_type, resolved |
-| `electronic_signatures` | 电子签名 | user_id, sign_meaning, record_type, record_id, verified_at |
-| `system_settings` | 系统配置(键值对) | key, value |
-| `password_reset_requests` | 密码重置 | user_id, status, token, created_at |
-| `audit_logs` | 审计日志 | user_id, action, target_type, target_id, timestamp |
-
-### SQLite/MySQL 兼容策略
-
-- DDL 建表语句按 `DB_TYPE` 分支，分别使用 SQLite 和 MySQL 语法
-- `DATE()` → SQLite, `NOW()` → MySQL
-- 占位符：SQLite 用 `?`, MySQL 用 `%s`
-- `database.py` 在模块初始化时自动检测并设置 `DB_TYPE`
+1. ORM 模型
+2. Alembic 迁移脚本（`alembic/versions/`）
+3. `EVOLUTIONARY_COLUMNS`（兼容不跑 Alembic 的部署方式）
 
 ---
 
@@ -205,124 +182,87 @@ def create_app():
 ### 访问控制模型
 
 ```
-         ┌──────────┐
-         │   User    │
-         │   .role   │──→ 7 种角色之一
-         │ .is_admin │
-         └────┬─────┘
-              │
-    ┌─────────▼──────────┐
-    │  ROLE_PERMISSIONS   │
-    │  角色 → 功能权限列表  │
-    │  config.py 中定义    │
-    └─────────┬──────────┘
-              │
-    ┌─────────▼──────────┐
-    │  MENU_PERMISSIONS   │
-    │  菜单 → 访问控制     │
-    │  base.html 侧边栏    │
-    └────────────────────┘
+User.role（7 种之一）
+    │
+    ├─ RBACMiddleware：路径级粗粒度拦截（如 /api/v1/users → admin）
+    │
+    └─ require_role(*roles) / require_admin：API 层细粒度二次校验
 ```
 
-### 7 种角色 × 22 项功能权限
+**7 种角色**：`admin`、`qa_manager`、`equipment_engineer`、`validation_engineer`、`archivist`、`production_supervisor`、`metrology_engineer`。
 
-| 角色 | 权限数 | 典型权限 |
-|------|--------|----------|
-| admin | 17 | 全部权限 |
-| qa_manager | 5 | quality_approval, report_view, document_approval |
-| equipment_engineer | 8 | device_maintenance, calibration_records, spare_part_management |
-| validation_engineer | 5 | iqoqpq_management, validation_docs, document_approval |
-| archivist | 4 | document_upload, document_archive, document_management |
-| production_supervisor | 5 | production_approval, report_view, device_view |
-| metrology_engineer | 5 | metrology_management, device_calibration, calibration_records |
+角色常量定义在 `core/permissions.py`；`require_role()` 工厂定义在 `api/deps.py`（因依赖 `get_current_user`，单独放避免循环导入）。
 
-### 权限检查机制
+```python
+# 正确
+current_user: User = require_role(*APPROVER_ROLES)
 
-- **模板层**：`current_user.has_permission("xxx")` 控制菜单/按钮可见性
-- **路由层**：`utils/decorators.py` 中的自定义装饰器
-- **数据层**：`config.py` 的 `has_permission(role, permission)` 函数
+# 错误！require_role() 已返回 Depends 对象
+current_user: User = Depends(require_role(*APPROVER_ROLES))
+```
+
+### 审批角色
+
+文档审批与设备变更审批统一为：`admin`、`qa_manager`、`production_supervisor`、`validation_engineer`。middleware 与 API 层映射必须保持一致，否则会出现「放行后被 API 拦死」的问题。
 
 ---
 
-## 模板渲染与静态资源
+## 前端架构
 
-### 前端技术栈
+| 目录 | 说明 |
+|------|------|
+| `src/pages/` | 16 个页面组件（Dashboard、Reminders、Devices、Documents、Approvals 等） |
+| `src/router/index.js` | Vue Router 配置；除 `/login` 外均需 token，`meta.requiresAdmin` 限制管理员页 |
+| `src/api/` | Axios 封装，按模块拆分 JS 文件 |
+| `src/styles/theme.css` | 全局样式，含 768px 以下响应式（表格首列吸附、低频列隐藏） |
 
-| 组件 | 技术 | 版本 |
-|------|------|------|
-| CSS 框架 | Bootstrap | 5.3.3（本地化） |
-| 图标库 | Lucide Icons | 本地化 JS |
-| 模板引擎 | Jinja2 | Flask 内置 |
-| 自定义样式系统 | variables/base/layout/components/pages CSS | 6 层级联 |
+**认证流程**：登录返回 Access/Refresh Token 存 `localStorage` → Axios 请求拦截加 Bearer 头 → 401 时自动刷新令牌 → 刷新失败跳登录页。
 
-### CSS 架构
-
-```
-variables.css      → CSS 自定义属性（颜色、间距、圆角等）
-    ↓
-base.css           → Reset + 基础排版
-    ↓
-layout.css         → 布局（侧边栏、页面容器、网格）
-    ↓
-components.css     → UI 组件（按钮、表单、表格、筛选栏、弹窗）
-    ↓
-pages.css          → 页面级样式
-    ↓
-pages-enhanced.css → 增强页面样式
-```
-
-### 模板继承链
-
-```
-base.html（侧边栏 + 导航 + 全局上下文）
-  ├── login.html（独立布局，不继承 base）
-  └── 所有业务页面
-       ├── device_*.html
-       ├── spare_part_*.html
-       ├── documents.html
-       └── components/
-            ├── esign_modal.html
-            └── maintenance_dashboard.html
-```
+**响应式**：`@media (max-width: 768px)` 下表格字号缩小、`.table-card` 首列 sticky、`.low-priority-col` 隐藏、筛选栏纵向排列。
 
 ---
 
 ## 关键设计决策
 
-### 为什么选择 SSR 而非 SPA
+### 为什么选择 SPA 而非 SSR
 
-- 目标用户为制药企业员工，浏览器环境不可控
-- 服务端渲染确保在低版本浏览器中正常工作
-- 减少前端依赖，降低维护成本
-- GMP 合规要求服务端控制所有数据输出
+旧版 Flask + Jinja2 SSR 在浏览器环境不可控、交互复杂时维护成本高。Vue 3 SPA 提供组件复用、响应式表单与更流畅的审批/签名交互；GMP 合规通过服务端签名验证、审计日志与权限校验保证，不依赖模板层控制。
 
-### 为什么选择双数据库模式
+### 为什么 JWT 双令牌
 
-- **SQLite**：开发者零配置启动，适合本地测试
-- **MySQL**：生产环境高性能、支持并发写入
-- `database.py` 自动检测环境并选择，
-  开发者无需手动配置
+Access Token 短期有效（默认 60 分钟），Refresh Token 长期有效（默认 7 天）。降低长期令牌泄露风险，同时避免用户频繁登录。
 
-### 为什么从单文件重构为 Blueprint
+### 为什么需要幂等列迁移
 
-- 原 `app.py` 1781 行，难以维护
-- Blueprint 按功能域隔离，减少耦合
-- 每个模块可独立测试、独立部署
-- 便于团队协作（不同人负责不同模块）
+生产环境 SQLite 数据库文件由用户自行维护，不能假设每次升级都执行 Alembic。`ensure_evolutionary_columns()` 在启动时补列，保证老库直接升级可用。
 
-### 为什么键值对做系统设置
+### 为什么签名不可删除
 
-- `system_settings` 表存储 `key → value`
-- 避免频繁修改表结构
-- 支持运行时动态配置（借阅开关、通知设置等）
-- 通过 `get_system_setting()` / `set_system_setting()` API 读写
+21 CFR Part 11 要求电子记录不可篡改。签名记录只写不删，前端已移除删除按钮，后端没有删除端点，数据库仅保留 `is_deleted` 软删除字段用于极端场景的数据修复。
+
+### 为什么统一 Excel 导出工具
+
+`backend/app/utils/excel_export.py` 统一蓝底表头、冻结首行、自动筛选，避免各模块重复实现。注意参数顺序：
+
+```python
+export_to_excel_bytes(prefix, title, headers, rows, column_widths)
+```
 
 ---
 
-## 附录：完整路由表
+## 合规与安全机制
 
-请参阅 [API 参考文档](./API_REFERENCE.md) 了解每个端点的详细参数和响应。
+| 机制 | 实现 |
+|------|------|
+| 电子签名 | 5 类业务场景强制密码二次验证 |
+| 失败锁定 | 连续 3 次密码错误锁定 5 分钟（`esign_lockouts` 表），管理员可解锁 |
+| 审计追踪 | `AuditMiddleware` 自动记录请求，`log_action()` 记录关键业务操作 |
+| 导出留痕 | 审计日志导出行为本身写入审计表 |
+| 版本不可变 | 文档旧版本归档到 `document_versions`，可下载不可修改 |
+| 日志关联 | 每个请求分配 `trace_id`，写入响应头与日志；前端 JS 错误也带 trace_id 上报 |
+| 密码兼容 | bcrypt 新哈希，兼容旧版 scrypt |
+| 默认账号 | 首次启动创建 admin/user，标记 `must_change_password` |
 
 ---
 
-*本文档随系统架构变化而更新。最后一次重构：2026-05-18 Blueprint 模块化。*
+*本文档随架构变化更新。相关阅读：[API 参考](./API_REFERENCE.md) · [开发指南](./DEVELOPMENT.md) · [部署指南](./DEPLOYMENT.md)。*

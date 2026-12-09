@@ -46,23 +46,69 @@ def log_action(
     return entry
 
 
+def _apply_filters(q, *, user, action, target_type, start_date, end_date):
+    """Apply all supported audit-log filters to a query."""
+    if user:
+        q = q.filter(AuditLog.user.ilike(f"%{user}%"))
+    if action:
+        q = q.filter(AuditLog.action.ilike(f"%{action}%"))
+    if target_type:
+        q = q.filter(AuditLog.target_type == target_type)
+    if start_date:
+        q = q.filter(AuditLog.log_time >= f"{start_date} 00:00:00")
+    if end_date:
+        q = q.filter(AuditLog.log_time <= f"{end_date} 23:59:59")
+    return q
+
+
 def query_audit_logs(
     db: Session,
     *,
     user: Optional[str] = None,
     action: Optional[str] = None,
+    target_type: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
     page: int = 1,
     page_size: int = 50,
 ) -> List[AuditLog]:
-    """Return paginated audit logs, newest first."""
-    q = db.query(AuditLog)
-    if user:
-        q = q.filter(AuditLog.user.ilike(f"%{user}%"))
-    if action:
-        q = q.filter(AuditLog.action.ilike(f"%{action}%"))
+    """Return paginated audit logs, newest first, with full filters."""
+    q = _apply_filters(
+        db.query(AuditLog), user=user, action=action,
+        target_type=target_type, start_date=start_date, end_date=end_date,
+    )
     return (
         q.order_by(AuditLog.log_time.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
     )
+
+
+def query_all_audit_logs(
+    db: Session,
+    *,
+    user: Optional[str] = None,
+    action: Optional[str] = None,
+    target_type: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+) -> List[AuditLog]:
+    """Return all matching audit logs (for export, no page limit)."""
+    q = _apply_filters(
+        db.query(AuditLog), user=user, action=action,
+        target_type=target_type, start_date=start_date, end_date=end_date,
+    )
+    return q.order_by(AuditLog.log_time.desc()).all()
+
+
+def list_target_types(db: Session) -> List[str]:
+    """Return distinct target types present in the audit log."""
+    rows = (
+        db.query(AuditLog.target_type)
+        .filter(AuditLog.target_type.isnot(None), AuditLog.target_type != "")
+        .distinct()
+        .order_by(AuditLog.target_type)
+        .all()
+    )
+    return [row[0] for row in rows]

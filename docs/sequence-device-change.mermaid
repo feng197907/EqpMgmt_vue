@@ -2,25 +2,35 @@ sequenceDiagram
     actor Engineer
     actor Admin
     participant ChangeRouter as api/device_changes.py
-    participant DeviceRouter as api/devices.py
+    participant ESignService as services/esign_service.py
     participant ChangeService as services/device_change_service.py
     participant AuditService as services/audit_service.py
     participant DB as SQLAlchemy Session
 
-    Engineer->>DeviceRouter: PUT /api/v1/devices/{id} {status: "retired"}
-    DeviceRouter->>ChangeService: create_change_request(db, user, device, new_status, reason)
+    Engineer->>ChangeRouter: POST /api/v1/device-changes/ {device_id, new_status, reason}
+    ChangeRouter->>ChangeService: create_change_request(db, user, device_id, new_status, reason)
     ChangeService->>DB: db.add(DeviceStatusRequest)
     ChangeService->>AuditService: log_action("request_device_status_change", ...)
-    ChangeService-->>ChangeRouter: {status: "pending", request_id}
+    ChangeService-->>Engineer: {status: "pending", request_id}
 
-    Admin->>ChangeRouter: POST /api/v1/device-changes/{id}/decide
-    ChangeRouter->>ChangeService: decide_change_request(db, admin, request_id, decision, comment)
-    alt decision == "approve"
-        ChangeService->>DB: device.status = new_status
-        ChangeService->>DB: request.status = "approved"
-        ChangeService->>AuditService: log_action("approve_device_change", before={status: old}, after={status: new})
-    else decision == "reject"
-        ChangeService->>DB: request.status = "rejected"
-        ChangeService->>AuditService: log_action("reject_device_change", reason=comment)
+    Admin->>ChangeRouter: POST /api/v1/device-changes/{id}/decide {action, comment, password}
+    Note over ChangeRouter,ESignService: 审批人密码二次验证（21 CFR Part 11）
+    ChangeRouter->>ESignService: verify_signature_password(db, admin.username, password)
+    ESignService->>DB: 校验 esign_lockouts（3 次失败锁 5 分钟）
+    alt 密码错误 / 已锁定
+        ESignService-->>Admin: 403 / 429（变更不生效）
+    else 密码正确
+        alt action == "approve"
+            ChangeRouter->>ChangeService: approve_change_request(db, request_id, comment, current_user)
+            ChangeService->>DB: device.status = new_status
+            ChangeService->>DB: request.status = "approved"
+            ChangeService->>AuditService: log_action("approve_device_change", before/after)
+        else action == "reject"
+            ChangeRouter->>ChangeService: reject_change_request(db, request_id, comment, current_user)
+            ChangeService->>DB: request.status = "rejected"
+            ChangeService->>AuditService: log_action("reject_device_change", reason=comment)
+        end
+        ChangeRouter->>ESignService: create_signature(db, record_type="device_change", sign_meaning, ip)
+        ESignService->>DB: db.add(ElectronicSignature)（不可删）
+        ChangeRouter-->>Admin: DeviceChangeOut {status: "approved"/"rejected"}
     end
-    ChangeService-->>ChangeRouter: {status: "approved"/"rejected"}

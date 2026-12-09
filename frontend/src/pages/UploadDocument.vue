@@ -24,9 +24,13 @@
         <el-form-item label="备注">
           <el-input v-model="form.remarks" type="textarea" :rows="2" />
         </el-form-item>
+        <el-form-item label="变更原因">
+          <el-input v-model="form.change_reason" placeholder="上传新版本时说明变更原因（可选）" />
+        </el-form-item>
         <el-form-item label="选择文件" required>
           <el-upload
             ref="uploadRef"
+            v-model:file-list="fileList"
             :auto-upload="false"
             :limit="10"
             :on-exceed="onExceed"
@@ -60,6 +64,10 @@ export default {
   setup() {
     const router = useRouter()
     const uploadRef = ref(null)
+    // 显式维护已选文件列表：不依赖 el-upload 的内部 uploadFiles 属性
+    // （该属性在不同 Element Plus 版本下通过模板 ref 读取不稳定，会导致
+    //  界面已显示文件、提交却提示「请选择文件」）。
+    const fileList = ref([])
     const devices = ref([])
     const loadingDevices = ref(false)
     const uploading = ref(false)
@@ -69,6 +77,7 @@ export default {
       doc_type: 'manual',
       version: '1.0',
       remarks: '',
+      change_reason: '',
     })
 
     const loadDevices = async () => {
@@ -88,7 +97,7 @@ export default {
     }
 
     const onSubmit = async () => {
-      const files = uploadRef.value?.uploadFiles || []
+      const files = fileList.value.filter((f) => f && f.raw)
       if (!files.length) {
         ElMessage.warning('请选择文件')
         return
@@ -97,7 +106,12 @@ export default {
         ElMessage.warning('请选择设备')
         return
       }
+      if (!form.doc_type || !form.version) {
+        ElMessage.warning('请填写文档类型和版本号')
+        return
+      }
       uploading.value = true
+      let ok = 0
       try {
         for (const file of files) {
           const fd = new FormData()
@@ -105,14 +119,18 @@ export default {
           fd.append('doc_type', form.doc_type)
           fd.append('version', form.version)
           fd.append('remarks', form.remarks)
+          fd.append('change_reason', form.change_reason)
           fd.append('file', file.raw)
           await uploadDocument(fd)
+          ok += 1
         }
-        ElMessage.success('上传完成')
+        ElMessage.success(`上传完成（${ok} 个文件）`)
+        fileList.value = []
+        uploadRef.value?.clearFiles()
         router.push('/documents')
       } catch (err) {
         const msg = err?.response?.data?.detail || err?.message || '上传失败'
-        ElMessage.error(msg)
+        ElMessage.error(ok ? `已成功 ${ok} 个，第 ${ok + 1} 个失败：${msg}` : msg)
       } finally {
         uploading.value = false
       }
@@ -120,7 +138,11 @@ export default {
 
     onMounted(loadDevices)
 
-    return { form, uploadRef, devices, loadingDevices, uploading, onExceed, onSubmit }
+    return {
+      form, uploadRef, fileList,
+      devices, loadingDevices, uploading,
+      onExceed, onSubmit,
+    }
   },
 }
 </script>

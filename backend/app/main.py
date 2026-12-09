@@ -17,9 +17,10 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.app.db.session import engine, Base
+from backend.app.db.session import engine, Base, SessionLocal
 from backend.app.middleware.audit import AuditMiddleware
 from backend.app.middleware.rbac import RBACMiddleware
+from backend.app.services.bootstrap_service import ensure_default_accounts
 
 # ── Logging Configuration ─────────────────────────────────────────────────
 LOG_DIR = Path(__file__).resolve().parent.parent.parent / "logs"
@@ -73,6 +74,12 @@ async def lifespan(app: FastAPI):
     # Import all models so Base.metadata.create_all discovers every table
     import backend.app.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    # create_all does not add columns to pre-existing tables; apply evolutionary
+    # column migrations so older dms.db files keep working after upgrades.
+    from backend.app.db.schema import ensure_evolutionary_columns
+    ensure_evolutionary_columns(engine)
+    with SessionLocal() as db:
+        ensure_default_accounts(db)
     yield
 
 
@@ -210,6 +217,12 @@ app.include_router(password_router.router, prefix="/api/v1/password", tags=["pas
 
 from backend.app.api import log as log_router
 app.include_router(log_router.router, prefix="/api/v1/log", tags=["log"])
+
+from backend.app.api import maintenance_export as maintenance_export_router
+app.include_router(maintenance_export_router.router, prefix="/api/v1/maintenance-export", tags=["maintenance_export"])
+
+from backend.app.api import manual as manual_router
+app.include_router(manual_router.router, prefix="/api/v1", tags=["manual"])
 
 
 @app.get("/")

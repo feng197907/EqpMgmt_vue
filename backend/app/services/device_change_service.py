@@ -59,6 +59,7 @@ def create_change_request(
 
     request = DeviceStatusRequest(
         device_id=device_id,
+        current_status=device.status,
         new_status=new_status,
         reason=reason,
         requested_by=current_user.username,

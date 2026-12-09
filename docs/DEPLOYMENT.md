@@ -1,6 +1,6 @@
 # DMS 部署指南
 
-> 从本地开发到生产部署的完整流程。
+> 适用于当前 **FastAPI + Vue 3** 项目（`EqpMgmt_vue-main`）。更新：2026-12-09。
 
 ---
 
@@ -14,114 +14,109 @@
 6. [GitHub Webhook 自动部署](#github-webhook-自动部署)
 7. [Nginx 反向代理](#nginx-反向代理)
 8. [故障排查](#故障排查)
+9. [安全建议](#安全建议)
 
 ---
 
 ## 环境要求
 
-### 最低配置
+| 项目 | 最低 | 生产推荐 |
+|------|------|----------|
+| 操作系统 | Windows 10+ / Linux | Linux (Ubuntu 20.04+ / CentOS 7+) |
+| Python | 3.12+ | 3.12+ |
+| Node.js | 16+ | 20 LTS（仅构建前端时需要） |
+| 内存 | 1GB+ | 2GB+ |
+| 数据库 | SQLite（内置） | MySQL 8.0 |
+| Web 服务器 | 内置 Uvicorn | Nginx + Uvicorn |
 
-| 项目 | 要求 |
-|------|------|
-| 操作系统 | Linux (CentOS 7+ / Ubuntu 18.04+) 或 Windows 10+ |
-| Python | 3.10+ |
-| 内存 | 512MB+ |
-| 磁盘 | 1GB+ |
-| 数据库 | SQLite（内置）或 MySQL 5.7+ |
-
-### 推荐配置（生产环境）
-
-| 项目 | 推荐值 |
-|------|--------|
-| CPU | 2 核+ |
-| 内存 | 2GB+ |
-| 数据库 | MySQL 8.0 |
-| Web 服务器 | Nginx 1.18+ |
-| WSGI 服务器 | Gunicorn 21.0+ |
+> 后端是 ASGI 应用，使用 **Uvicorn** 运行；旧版 Flask/Gunicorn 命令已不适用。
 
 ---
 
 ## 本地部署
 
-### Windows 开发环境
+### Windows 一键启动（推荐）
+
+```bat
+start.bat
+```
+
+该脚本会：检测 Python/Node → 必要时激活 `.venv` → 清理 8000/5173 端口占用 → 安装前端依赖（如缺）→ 启动 FastAPI（8000）→ 启动 Vite（5173）。
+
+### 手动启动
 
 ```bash
-# 1. 克隆项目
-git clone https://github.com/feng197907/EquipmentManagement.git
-cd EquipmentManagement
-
-# 2. 创建虚拟环境
+# 1. 创建虚拟环境
 python -m venv .venv
 .venv\Scripts\activate
 
-# 3. 安装依赖
-pip install -r requirements.txt
+# 2. 安装后端依赖（项目根目录）
+pip install -r backend/requirements.txt
 
-# 4. 配置环境变量（可选）
+# 3. 配置环境变量（可选）
 copy .env.example .env
-# 编辑 .env，按需修改数据库配置
 
-# 5. 启动服务
-python app.py
+# 4. 启动后端（终端 1）
+uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+
+# 5. 启动前端（终端 2）
+cd frontend && npm install && npm run dev
 ```
 
-访问 `http://127.0.0.1:5000`
+访问：
+
+| 服务 | 地址 |
+|------|------|
+| 前端 | http://localhost:5173 |
+| 后端 API | http://localhost:8000 |
+| Swagger | http://localhost:8000/docs |
+| 健康检查 | http://localhost:8000/ |
 
 ---
 
 ## Linux 生产部署
 
-### 一键部署脚本
-
-项目提供了 `server_deploy.sh` 自动化部署脚本：
-
-```bash
-# 方式一：直接执行
-chmod +x server_deploy.sh
-./server_deploy.sh
-
-# 方式二：通过迁移脚本（新服务器推荐）
-curl -sL https://raw.githubusercontent.com/feng197907/EquipmentManagement/main/migrate/quick_migrate.sh | bash
-```
-
 ### 手动部署步骤
 
 ```bash
-# 1. 创建项目目录
-sudo mkdir -p /data/EquipmentManagement
-cd /data/EquipmentManagement
+# 1. 创建目录并拉取代码
+sudo mkdir -p /data/EqpMgmt_vue-main
+cd /data/EqpMgmt_vue-main
+git clone <仓库地址> .
 
-# 2. 克隆代码
-git clone https://github.com/feng197907/EquipmentManagement.git .
+# 2. Python 环境与依赖
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
 
-# 3. 安装 Python 依赖
-pip3 install flask flask-login gunicorn pymysql python-dotenv openpyxl
-
-# 4. 配置环境变量
+# 3. 配置环境变量
 cp .env.example .env
-vim .env  # 填写服务器真实配置
+vim .env    # 修改 SECRET_KEY；如用 MySQL 配置 DATABASE_URL
 
-# 5. 创建上传目录
-mkdir -p uploads logs
+# 4. 构建前端（构建产物在 frontend/dist）
+cd frontend && npm ci && npm run build && cd ..
 
-# 6. 初始化数据库
-python3 -c "from database import init_db; init_db()"
-
-# 7. 测试启动
-python3 app.py
+# 5. 启动后端（先前台测试）
+.venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 # 按 Ctrl+C 停止
 
-# 8. 使用 Gunicorn 正式启动
-pkill -f gunicorn
-nohup gunicorn --bind 0.0.0.0:5000 \
-  --workers 2 \
-  --timeout 120 \
-  "app:create_app()" \
-  > logs/gunicorn.log 2>&1 &
-
-# 9. 验证服务
-curl http://localhost:5000
+# 6. 正式后台启动（systemd 示例见下节）
+sudo systemctl enable --now dms
 ```
+
+> 首次启动会自动建表、补齐新增列、创建默认账号（`admin/admin123`、`user/user123`）。**登录后立即修改默认密码。**
+
+### 升级已有部署
+
+```bash
+cd /data/EqpMgmt_vue-main
+git pull origin main
+source .venv/bin/activate && pip install -r backend/requirements.txt
+cd frontend && npm ci && npm run build && cd ..
+sudo systemctl restart dms
+```
+
+重启时 `ensure_evolutionary_columns()` 会自动为旧库补列，无需手工 `ALTER TABLE`。
 
 ---
 
@@ -129,11 +124,9 @@ curl http://localhost:5000
 
 ### 默认 SQLite（零配置）
 
-无需任何配置，直接启动即可。数据文件自动创建在项目根目录。
+不设置 `DATABASE_URL` 时使用项目根目录 `dms.db`。首次启动自动创建表与默认账号。
 
 ### 切换到 MySQL
-
-**1. 创建数据库**
 
 ```sql
 CREATE DATABASE dms_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -142,171 +135,110 @@ GRANT ALL PRIVILEGES ON dms_db.* TO 'dms_user'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-**2. 配置 .env 文件**
-
 ```env
-DB_TYPE=mysql
-MYSQL_HOST=localhost
-MYSQL_PORT=3306
-MYSQL_USER=dms_user
-MYSQL_PASSWORD=your_password
-MYSQL_DATABASE=dms_db
-
-# Flask 密钥（生产环境务必修改）
+DATABASE_URL=mysql+pymysql://dms_user:your_password@127.0.0.1:3306/dms_db
 SECRET_KEY=your-random-secret-string-here
 ```
 
-**3. 重启服务**
-
-```bash
-sudo systemctl restart dms
-```
-
-### 环境变量完整列表
+### 环境变量完整列表（见 `.env.example`）
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
-| `DB_TYPE` | `sqlite` | 数据库类型：`sqlite` 或 `mysql` |
-| `MYSQL_HOST` | `localhost` | MySQL 主机地址 |
-| `MYSQL_PORT` | `3306` | MySQL 端口 |
-| `MYSQL_USER` | `root` | MySQL 用户名 |
-| `MYSQL_PASSWORD` | (空) | MySQL 密码 |
-| `MYSQL_DATABASE` | `dms_db` | MySQL 数据库名 |
-| `SECRET_KEY` | `dev-secret-key` | Flask 会话密钥 |
-| `WEBHOOK_SECRET` | (空) | GitHub Webhook 密钥 |
-| `PORT` | `5000` | 应用监听端口 |
+| `DATABASE_URL` | `sqlite:///./dms.db` | SQLAlchemy 数据库 URL |
+| `SECRET_KEY` | `replace-this-with-a-random-secret` | JWT 签名密钥，生产务必修改 |
+| `JWT_ALGORITHM` | `HS256` | 签名算法 |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Access Token 有效期 |
+| `REFRESH_TOKEN_EXPIRE_MINUTES` | `10080` | Refresh Token 有效期（7 天） |
+
+连接池相关参数（`DB_POOL_SIZE`、`DB_MAX_OVERFLOW`、`DB_POOL_RECYCLE`、`DB_POOL_PRE_PING`）可在 `config.py` 中确认。
 
 ---
 
 ## systemd 服务管理
 
-### 安装服务
+当前仓库未内置 `deploy/` 目录，以下为可直接使用的示例单元文件（保存为 `/etc/systemd/system/dms.service`）：
 
-项目 `deploy/` 目录提供了 systemd 服务文件：
+```ini
+[Unit]
+Description=DMS FastAPI Backend
+After=network.target
 
-```bash
-# 复制服务文件
-sudo cp deploy/dms.service /etc/systemd/system/
-sudo cp deploy/dms-webhook.service /etc/systemd/system/
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/data/EqpMgmt_vue-main
+Environment=PATH=/data/EqpMgmt_vue-main/.venv/bin
+ExecStart=/data/EqpMgmt_vue-main/.venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --workers 2
+Restart=always
 
-# 重新加载配置
-sudo systemctl daemon-reload
-
-# 启动服务
-sudo systemctl enable dms        # 开机自启
-sudo systemctl start dms         # 立即启动
-sudo systemctl enable dms-webhook # Webhook 自启
-sudo systemctl start dms-webhook  # Webhook 启动
+[Install]
+WantedBy=multi-user.target
 ```
 
-### 常用管理命令
-
 ```bash
-# 查看服务状态
+sudo systemctl daemon-reload
+sudo systemctl enable --now dms
 sudo systemctl status dms
-sudo systemctl status dms-webhook
-
-# 重启服务
-sudo systemctl restart dms
-
-# 查看日志
-sudo journalctl -u dms -f          # 实时跟踪
-sudo journalctl -u dms --since today # 当天日志
-
-# 停止服务
-sudo systemctl stop dms
+sudo journalctl -u dms -f
 ```
 
 ---
 
 ## GitHub Webhook 自动部署
 
-### 工作原理
+> ⚠️ 旧 Flask 仓库使用 `webhook_server.py`（端口 5001）+ `webhook-deploy.sh` 自动部署。**当前 `EqpMgmt_vue-main` 仓库不包含这些脚本**。如需自动部署，需自行移植，核心流程如下：
 
 ```
-本地 git push → GitHub 仓库 → Webhook 通知 → 服务器 :5001 端口
-    → webhook_server.py 验证签名 → webhook-deploy.sh
-    → git pull → 重启 Gunicorn
+git push → GitHub Webhook → 服务器 5001 端口验证签名
+        → git pull → pip install -r backend/requirements.txt
+        → cd frontend && npm ci && npm run build
+        → systemctl restart dms
 ```
 
-### 配置步骤
-
-**1. 服务器端**
-
-```bash
-# 确保 webhook_server.py 在运行
-sudo systemctl start dms-webhook
-
-# 设置 Webhook 密钥（与 GitHub 端一致）
-echo "WEBHOOK_SECRET=your-secret" >> .env
-```
-
-**2. GitHub 端**
-
-1. 进入仓库 → Settings → Webhooks → Add webhook
-2. 配置参数：
-
-| 参数 | 值 |
-|------|-----|
-| Payload URL | `http://你的服务器IP:5001/webhook` |
-| Content type | `application/json` |
-| Secret | 你的 WEBHOOK_SECRET |
-| Events | Just the `push` event |
-
-**3. 验证部署**
-
-```bash
-# 查看部署日志
-tail -f logs/webhook.log
-
-# 手动触发测试
-curl -X POST http://localhost:5001/webhook \
-  -H "Content-Type: application/json" \
-  -d '{"ref":"refs/heads/main"}'
-```
+Webhook Secret 写入 `.env` 的 `WEBHOOK_SECRET`，GitHub 端 Payload URL 填 `http://服务器IP:5001/webhook`，事件选 `push`。按团队分工约定，服务器上的 pull / 构建 / 重启操作由运维人员手动执行。
 
 ---
 
 ## Nginx 反向代理
 
-### 推荐配置
+前端为 SPA，由 Nginx 直接提供 `frontend/dist` 静态文件，API 反向代理到 Uvicorn：
 
 ```nginx
 server {
     listen 80;
     server_name your-domain.com;
+    client_max_body_size 50M;
 
-    client_max_body_size 50M;  # 与 Flask MAX_CONTENT_LENGTH 一致
-
+    # 前端静态文件
     location / {
-        proxy_pass http://127.0.0.1:5000;
+        root /data/EqpMgmt_vue-main/frontend/dist;
+        try_files $uri $uri/ /index.html;   # Vue Router history 模式必须
+    }
+
+    # 后端 API
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # 静态文件直接由 Nginx 提供
-    location /static/ {
-        alias /data/EquipmentManagement/static/;
-        expires 30d;
-        add_header Cache-Control "public, immutable";
-    }
-
-    # 上传文件
+    # 上传文件（如上传目录在 uploads/）
     location /uploads/ {
-        alias /data/EquipmentManagement/uploads/;
+        alias /data/EqpMgmt_vue-main/uploads/;
     }
 }
 ```
 
-### 启用 HTTPS（推荐）
+启用 HTTPS：
 
 ```bash
-# 使用 Certbot 获取免费 SSL 证书
 sudo apt install certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.com
 ```
+
+> 注意：后端 CORS 允许源为 `localhost:5173` / `127.0.0.1:5173` / `localhost:3000`。同源部署（Nginx 同时托管前后端）不依赖 CORS；若前端单独域名部署，需在 `backend/app/main.py` 的 `allow_origins` 中补充域名。
 
 ---
 
@@ -315,75 +247,55 @@ sudo certbot --nginx -d your-domain.com
 ### 服务无法启动
 
 ```bash
-# 1. 检查端口占用
-lsof -i :5000
-netstat -tlnp | grep 5000
+# 1. 检查端口
+lsof -i :8000
+netstat -tlnp | grep 8000
 
-# 2. 检查日志
+# 2. 查看日志
 tail -100 logs/error.log
 sudo journalctl -u dms -n 50
 
-# 3. 手动启动测试
-cd /data/EquipmentManagement
-python3 app.py
+# 3. 前台启动看报错
+cd /data/EqpMgmt_vue-main && .venv/bin/uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 ```
+
+### 数据库报错 `no such column`
+
+旧库缺新增列。确认后端已重启（启动时 `ensure_evolutionary_columns()` 补列）；若是全新字段，检查 `backend/app/db/schema.py` 的 `EVOLUTIONARY_COLUMNS` 是否已登记。
+
+### 用户手册页显示"渲染失败"
+
+安装缺失依赖：`pip install markdown`。
+
+### 前端空白 / 404
+
+- 确认 `npm run build` 已执行且 Nginx `root` 指向 `frontend/dist`
+- Vue Router 使用 history 模式，Nginx 必须配置 `try_files $uri $uri/ /index.html`
+- 浏览器控制台查看 JS 错误（后端 `POST /api/v1/log/js-error` 会记录）
 
 ### 数据库连接失败
 
 ```bash
-# 验证 MySQL 连接
-mysql -h localhost -u dms_user -p dms_db
-
-# 检查 .env 配置是否正确
-cat .env | grep MYSQL
-
-# 测试数据库初始化
-python3 -c "
-from database import init_db, DB_TYPE
-print(f'DB_TYPE: {DB_TYPE}')
-init_db()
-print('Database initialized successfully')
-"
+mysql -h 127.0.0.1 -u dms_user -p dms_db
+grep DATABASE_URL .env
 ```
 
-### Webhook 部署未触发
+### 登录返回 401
 
-```bash
-# 检查 Webhook 服务状态
-sudo systemctl status dms-webhook
-
-# 查看 Webhook 日志
-tail -50 logs/webhook.log
-sudo journalctl -u dms-webhook -n 50
-
-# 确认 GitHub Webhook 配置
-# 进入仓库 Settings → Webhooks → Recent Deliveries 查看发送状态
-```
-
-### 文件上传失败
-
-```bash
-# 检查上传目录权限
-ls -la uploads/
-
-# 确认磁盘空间
-df -h /data
-
-# 检查文件大小限制
-grep MAX_CONTENT_LENGTH app.py
-```
+确认 `SECRET_KEY` 未被随意更换（会导致旧令牌失效）；默认账号首次登录需改密。
 
 ---
 
 ## 安全建议
 
-1. **修改默认密码**：首次部署后立即修改 `admin` 和 `user` 的默认密码
-2. **生产密钥**：将 `.env` 中的 `SECRET_KEY` 改为随机字符串
-3. **防火墙**：只开放 80/443 端口，5000/5001 端口仅允许本地访问
-4. **HTTPS**：生产环境务必启用 SSL/TLS
-5. **定期备份**：设置自动化数据库备份任务
-6. **日志轮转**：配置 logrotate 防止日志文件占满磁盘
+1. **修改默认密码**：部署后立即修改 `admin` / `user` 默认密码
+2. **生产密钥**：`.env` 中 `SECRET_KEY` 改为随机字符串
+3. **防火墙**：只开放 80/443；8000 端口仅监听 `127.0.0.1`
+4. **HTTPS**：生产环境启用 SSL/TLS
+5. **定期备份**：备份 `dms.db`（或 MySQL）与 `uploads/` 目录
+6. **日志轮转**：`logs/app.log`、`logs/error.log` 已内置 RotatingFileHandler（10MB×5 / 5MB×3）
+7. **导出留痕**：审计日志导出会写入审计表，勿删除审计数据
 
 ---
 
-*如有部署问题，请查阅 [开发指南](./DEVELOPMENT.md) 或提交 GitHub Issue。*
+*相关阅读：[开发指南](./DEVELOPMENT.md) · [架构文档](./ARCHITECTURE.md) · [API 参考](./API_REFERENCE.md)。*

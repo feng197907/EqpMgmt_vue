@@ -52,7 +52,7 @@ class MaintenanceRecordOut(BaseModel):
     content: str
     result: str
     performed_by: str
-    performed_at: Optional[str] = None
+    performed_at: Optional[datetime] = None
     next_due_date: Optional[str] = None
     parts_used: Optional[str] = None
     created_at: Optional[datetime] = None
@@ -72,7 +72,7 @@ class RepairRecordOut(BaseModel):
     content: str
     result: str
     performed_by: str
-    performed_at: Optional[str] = None
+    performed_at: Optional[datetime] = None
     parts_used: Optional[str] = None
     created_at: Optional[datetime] = None
 

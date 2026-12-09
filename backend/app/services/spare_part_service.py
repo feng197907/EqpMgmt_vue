@@ -296,3 +296,78 @@ def resolve_alert(db: Session, alert_id: int, *, current_user: User) -> None:
 def unresolved_alert_count(db: Session) -> int:
     """Return the count of unresolved spare-part alerts."""
     return db.query(SparePartAlert).filter(SparePartAlert.is_resolved == False).count()
+
+
+# ── Cost statistics & batch consumption ────────────────────────────────────
+
+
+def cost_statistics(
+    db: Session,
+    *,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    part_id: Optional[int] = None,
+) -> dict:
+    """Aggregate spare-part consumption cost within a date range.
+
+    Returns total cost, record count and a per-part breakdown.
+    """
+    from sqlalchemy import func as sa_func
+
+    q = db.query(SparePartConsumption)
+    if start_date:
+        q = q.filter(SparePartConsumption.consumed_at >= f"{start_date} 00:00:00")
+    if end_date:
+        q = q.filter(SparePartConsumption.consumed_at <= f"{end_date} 23:59:59")
+    if part_id:
+        q = q.filter(SparePartConsumption.spare_part_id == part_id)
+    records = q.all()
+
+    total_cost = sum(
+        float(r.unit_price or 0) * (r.quantity or 0) for r in records
+    )
+    by_part: dict = {}
+    for r in records:
+        part = db.query(SparePart).filter(SparePart.id == r.spare_part_id).first()
+        key = r.spare_part_id
+        if key not in by_part:
+            by_part[key] = {
+                "spare_part_id": key,
+                "part_name": part.name if part else f"#{key}",
+                "quantity": 0,
+                "cost": 0.0,
+            }
+        by_part[key]["quantity"] += r.quantity or 0
+        by_part[key]["cost"] += float(r.unit_price or 0) * (r.quantity or 0)
+    return {
+        "total_cost": round(total_cost, 2),
+        "record_count": len(records),
+        "by_part": sorted(by_part.values(), key=lambda x: x["cost"], reverse=True),
+    }
+
+
+def batch_consume(
+    db: Session,
+    *,
+    items: List[dict],
+    remark: Optional[str] = None,
+    current_user: User,
+) -> List[SparePartConsumption]:
+    """Consume multiple spare parts in one transaction (all-or-nothing)."""
+    results = []
+    try:
+        for item in items:
+            consumption = consume_spare_part(
+                db,
+                part_id=item["spare_part_id"],
+                quantity=item["quantity"],
+                batch_no=item.get("batch_no"),
+                remark=remark,
+                current_user=current_user,
+            )
+            results.append(consumption)
+        db.commit()
+        return results
+    except Exception:
+        db.rollback()
+        raise

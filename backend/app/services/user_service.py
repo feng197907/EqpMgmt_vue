@@ -177,6 +177,15 @@ def delete_user(
     if not user:
         raise ValueError("User not found")
 
+    # 安全护栏：禁止删除当前登录用户，否则该用户的 token 会立即全部失效，
+    # 并把系统锁死在无管理员状态（验收中实测会引发后续请求连锁 401）。
+    if current_user and user.id == current_user.id:
+        raise ValueError("不能删除当前登录用户")
+    if user.role == "admin":
+        admin_count = db.query(User).filter(User.role == "admin").count()
+        if admin_count <= 1:
+            raise ValueError("不能删除最后一个管理员账号")
+
     operator = current_user.username if current_user else "system"
     log_action(db, operator, "delete_user", "user", user.id, f"删除用户 {user.username}")
 

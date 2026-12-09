@@ -5,6 +5,19 @@
         <h2 style="margin:0;">维护管理</h2>
         <p style="margin:4px 0 0;color:#666;">设备：{{ deviceLabel }}</p>
       </div>
+      <div>
+        <el-button type="info" plain @click="openHistory" style="margin-right:8px;">维护历史</el-button>
+        <el-dropdown @command="handleExport">
+          <el-button type="success" plain>导出 Excel<el-icon style="margin-left:4px;"><ArrowDown /></el-icon></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="plans">维护计划</el-dropdown-item>
+              <el-dropdown-item command="history">维护历史</el-dropdown-item>
+              <el-dropdown-item command="repairs">维修记录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
     </div>
 
     <!-- 创建维护计划 -->
@@ -136,6 +149,36 @@
         <el-table-column prop="performed_at" label="时间" width="120" />
       </el-table>
     </el-card>
+
+    <!-- 维护历史弹窗 -->
+    <el-dialog v-model="historyVisible" title="维护历史" width="900px">
+      <el-form :inline="true">
+        <el-form-item label="类型">
+          <el-select v-model="historyFilters.maintenance_type" placeholder="全部" clearable style="width:140px;">
+            <el-option label="校准" value="calibration" />
+            <el-option label="保养" value="preventive" />
+            <el-option label="巡检" value="inspection" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="年份">
+          <el-select v-model="historyFilters.year" placeholder="全部" clearable style="width:110px;">
+            <el-option v-for="y in years" :key="y" :label="y" :value="y" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="loadHistory">查询</el-button>
+        </el-form-item>
+      </el-form>
+      <el-table :data="historyRows" stripe size="small" v-loading="historyLoading" empty-text="暂无维护历史">
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="device_id" label="设备ID" width="90" />
+        <el-table-column prop="maintenance_type" label="类型" width="110" />
+        <el-table-column prop="content" label="内容" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="result" label="结果" width="90" />
+        <el-table-column prop="performed_by" label="执行人" width="120" />
+        <el-table-column prop="performed_at" label="执行时间" width="160" />
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -143,7 +186,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ArrowDown } from '@element-plus/icons-vue'
 import { listDevices } from '../api/devices'
+import api from '../api/auth'
 import {
   listMaintenancePlans,
   createMaintenancePlan,
@@ -154,8 +199,16 @@ import {
 } from '../api/maintenance'
 
 export default {
+  components: { ArrowDown },
   setup() {
     const route = useRoute()
+    // 维护历史与导出
+    const historyVisible = ref(false)
+    const historyLoading = ref(false)
+    const historyRows = ref([])
+    const historyFilters = reactive({ maintenance_type: '', year: null })
+    const years = [new Date().getFullYear(), new Date().getFullYear() - 1, new Date().getFullYear() - 2]
+
     const devices = ref([])
     const plans = ref([])
     const records = ref([])
@@ -258,6 +311,53 @@ export default {
       }
     }
 
+    const openHistory = () => {
+      historyVisible.value = true
+      loadHistory()
+    }
+    const loadHistory = async () => {
+      historyLoading.value = true
+      try {
+        const params = {}
+        if (deviceId.value) params.device_id = deviceId.value
+        if (historyFilters.maintenance_type) params.maintenance_type = historyFilters.maintenance_type
+        if (historyFilters.year) params.year = historyFilters.year
+        const res = await api.get('/api/v1/maintenance-export/history-rows', { params })
+        historyRows.value = Array.isArray(res.data) ? res.data : []
+      } catch (e) {
+        ElMessage.error('加载维护历史失败')
+      } finally {
+        historyLoading.value = false
+      }
+    }
+    const handleExport = async (command) => {
+      try {
+        const params = {}
+        if (deviceId.value) params.device_id = deviceId.value
+        if (command === 'history') {
+          if (historyFilters.maintenance_type) params.maintenance_type = historyFilters.maintenance_type
+          if (historyFilters.year) params.year = historyFilters.year
+        }
+        const res = await api.get(`/api/v1/maintenance-export/${command}`, {
+          params, responseType: 'blob',
+        })
+        const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' })
+        const url = URL.createObjectURL(blob)
+        const disposition = res.headers['content-disposition'] || ''
+        const match = disposition.match(/filename="?([^";]+)"?/)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = match ? match[1] : `${command}.xlsx`
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+        URL.revokeObjectURL(url)
+        ElMessage.success('导出成功')
+      } catch (e) {
+        ElMessage.error('导出失败')
+      }
+    }
+
     onMounted(async () => {
       // 设置默认日期为明天
       const tomorrow = new Date()
@@ -271,9 +371,10 @@ export default {
       deviceLabel, plans, records, repairRecords, currentPlanId,
       form, recordForm, repairForm,
       savingPlan, savingRecord, savingRepair,
+      historyVisible, historyLoading, historyRows, historyFilters, years,
       maintTypeLabel, urgencyLabel, resultLabel,
       createPlan, fillRecordPlan, loadPlanRecords, createRecord,
-      createRepair, loadAll,
+      createRepair, loadAll, openHistory, loadHistory, handleExport,
     }
   },
 }

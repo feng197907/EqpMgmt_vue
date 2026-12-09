@@ -1,11 +1,15 @@
-"""Dashboard service — aggregated statistics for the main dashboard.
+"""Dashboard service — aggregated statistics and reminder centre.
 
 Queries multiple models to build a unified stats payload.
 """
 
+from datetime import date, timedelta
+from typing import List, Dict, Any
+
 from sqlalchemy.orm import Session
 
 from backend.app.models.device import Device
+from backend.app.models.document import Document
 from backend.app.models.maintenance import MaintenancePlan
 from backend.app.models.approval import ApprovalRequest
 from backend.app.models.borrowing import BorrowRecord
@@ -64,3 +68,209 @@ def get_dashboard_stats(db: Session) -> DashboardStats:
         pending_password_resets=pending_password_resets,
         pending_device_changes=pending_device_changes,
     )
+
+
+# ── Reminder Centre ──────────────────────────────────────────────────────
+
+
+def _severity_for_due(due: date, today: date) -> tuple:
+    """Return (severity, label) for a due date."""
+    days = (due - today).days
+    if days < 0:
+        return "danger", "已逾期"
+    if days == 0:
+        return "warning", "今日到期"
+    if days <= 7:
+        return "warning", "7日内到期"
+    return "info", "需关注"
+
+
+def get_reminders(db: Session, *, days: int = 30) -> Dict[str, Any]:
+    """Aggregate all pending todos for the reminder centre.
+
+    Mirrors the GitHub Flask version's ``/reminders`` page: calibration due
+    (documents + calibration-type maintenance plans), maintenance due
+    (overdue / today / within 7 days), pending approvals, borrowed documents,
+    and unresolved spare-part alerts.
+    """
+    today = date.today()
+    result: Dict[str, Any] = {
+        "calibration": [],
+        "maintenance": [],
+        "approvals": [],
+        "borrowed": [],
+        "spare_alerts": [],
+        "device_changes": [],
+        "summary": {},
+    }
+
+    # Calibration due — from documents (calibration_due_date)
+    cal_docs = (
+        db.query(Document, Device)
+        .join(Device, Document.device_id == Device.id)
+        .filter(
+            Document.is_deleted == False,
+            Document.calibration_due_date.isnot(None),
+        )
+        .all()
+    )
+    for doc, dev in cal_docs:
+        due = doc.calibration_due_date
+        if isinstance(due, str):
+            try:
+                due = date.fromisoformat(due)
+            except ValueError:
+                continue
+        if (due - today).days > days:
+            continue
+        severity, label = _severity_for_due(due, today)
+        result["calibration"].append({
+            "source": "document",
+            "id": doc.id,
+            "device_id": dev.id,
+            "device_code": dev.device_code,
+            "device_name": dev.device_name,
+            "title": doc.doc_name,
+            "due_date": due.isoformat(),
+            "days_left": (due - today).days,
+            "severity": severity,
+            "label": label,
+        })
+
+    # Calibration due — from maintenance plans of type calibration
+    cal_plans = (
+        db.query(MaintenancePlan, Device)
+        .join(Device, MaintenancePlan.device_id == Device.id)
+        .filter(
+            MaintenancePlan.is_active == True,
+            MaintenancePlan.is_closed == False,
+            MaintenancePlan.maintenance_type == "calibration",
+        )
+        .all()
+    )
+    for plan, dev in cal_plans:
+        try:
+            due = date.fromisoformat(plan.next_due_date)
+        except (ValueError, TypeError):
+            continue
+        if (due - today).days > days:
+            continue
+        severity, label = _severity_for_due(due, today)
+        result["calibration"].append({
+            "source": "maintenance_plan",
+            "id": plan.id,
+            "device_id": dev.id,
+            "device_code": dev.device_code,
+            "device_name": dev.device_name,
+            "title": "校准计划",
+            "due_date": due.isoformat(),
+            "days_left": (due - today).days,
+            "severity": severity,
+            "label": label,
+        })
+
+    # Maintenance due — all non-calibration plans within 7 days (or overdue)
+    plans = (
+        db.query(MaintenancePlan, Device)
+        .join(Device, MaintenancePlan.device_id == Device.id)
+        .filter(
+            MaintenancePlan.is_active == True,
+            MaintenancePlan.is_closed == False,
+            MaintenancePlan.maintenance_type != "calibration",
+        )
+        .all()
+    )
+    for plan, dev in plans:
+        try:
+            due = date.fromisoformat(plan.next_due_date)
+        except (ValueError, TypeError):
+            continue
+        days_left = (due - today).days
+        if days_left > 7:
+            continue
+        severity, label = _severity_for_due(due, today)
+        result["maintenance"].append({
+            "id": plan.id,
+            "device_id": dev.id,
+            "device_code": dev.device_code,
+            "device_name": dev.device_name,
+            "maintenance_type": plan.maintenance_type,
+            "due_date": due.isoformat(),
+            "days_left": days_left,
+            "severity": severity,
+            "label": label,
+        })
+
+    result["calibration"].sort(key=lambda x: x["due_date"])
+    result["maintenance"].sort(key=lambda x: x["due_date"])
+
+    # Pending approvals
+    approvals = (
+        db.query(ApprovalRequest, Document)
+        .outerjoin(Document, ApprovalRequest.doc_id == Document.id)
+        .filter(ApprovalRequest.status == "pending")
+        .all()
+    )
+    for req, doc in approvals:
+        result["approvals"].append({
+            "id": req.id,
+            "doc_name": doc.doc_name if doc else f"文档#{req.doc_id}",
+            "created_by": req.created_by,
+            "created_at": str(req.created_at) if req.created_at else None,
+        })
+
+    # Borrowed documents (overdue highlighted)
+    borrowed = (
+        db.query(BorrowRecord, Document)
+        .join(Document, BorrowRecord.doc_id == Document.id)
+        .filter(BorrowRecord.status == "borrowed")
+        .all()
+    )
+    for record, doc in borrowed:
+        overdue = bool(record.expected_return_date and record.expected_return_date < today)
+        result["borrowed"].append({
+            "id": record.id,
+            "doc_name": doc.doc_name,
+            "borrower": record.borrower,
+            "expected_return_date": record.expected_return_date.isoformat()
+            if record.expected_return_date else None,
+            "severity": "danger" if overdue else "info",
+        })
+
+    # Unresolved spare-part alerts
+    alerts = db.query(SparePartAlert).filter(SparePartAlert.is_resolved == False).all()
+    for alert in alerts:
+        result["spare_alerts"].append({
+            "id": alert.id,
+            "spare_part_id": alert.spare_part_id,
+            "alert_type": alert.alert_type,
+            "current_stock": alert.current_stock,
+            "threshold": alert.threshold,
+        })
+
+    # Pending device changes
+    changes = db.query(DeviceStatusRequest).filter(
+        DeviceStatusRequest.status == "pending"
+    ).all()
+    for change in changes:
+        result["device_changes"].append({
+            "id": change.id,
+            "device_id": change.device_id,
+            "new_status": change.new_status,
+            "reason": change.reason,
+        })
+
+    result["summary"] = {
+        "calibration_count": len(result["calibration"]),
+        "maintenance_count": len(result["maintenance"]),
+        "approvals_count": len(result["approvals"]),
+        "borrowed_count": len(result["borrowed"]),
+        "spare_alerts_count": len(result["spare_alerts"]),
+        "device_changes_count": len(result["device_changes"]),
+        "total": (
+            len(result["calibration"]) + len(result["maintenance"])
+            + len(result["approvals"]) + len(result["borrowed"])
+            + len(result["spare_alerts"]) + len(result["device_changes"])
+        ),
+    }
+    return result

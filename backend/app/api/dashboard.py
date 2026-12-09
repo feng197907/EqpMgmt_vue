@@ -18,3 +18,28 @@ router = APIRouter()
 def get_dashboard_stats(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     """Return aggregated dashboard statistics."""
     return dashboard_service.get_dashboard_stats(db)
+
+
+@router.get("/reminders")
+def get_reminders(
+    days: int = 30,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the aggregated reminder centre (calibration / maintenance / todos)."""
+    return dashboard_service.get_reminders(db, days=days)
+
+
+@router.get("/due-maintenance")
+def due_maintenance(
+    days: int = 7,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return maintenance plans due within ``days`` — used by the top bell."""
+    reminders = dashboard_service.get_reminders(db, days=days)
+    return {
+        "count": len(reminders["maintenance"]) + len(reminders["calibration"]),
+        "items": reminders["calibration"] + reminders["maintenance"],
+        "summary": reminders["summary"],
+    }

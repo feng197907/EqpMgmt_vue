@@ -18,6 +18,15 @@
             <el-option label="设备变更" value="device_change" />
           </el-select>
         </el-form-item>
+        <el-form-item label="签名含义">
+          <el-select v-model="filters.sign_meaning" placeholder="全部" clearable style="width:150px;">
+            <el-option label="审批通过" value="approved" />
+            <el-option label="审批拒绝" value="rejected" />
+            <el-option label="已审核" value="reviewed" />
+            <el-option label="已执行" value="executed" />
+            <el-option label="已放行" value="released" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="记录ID">
           <el-input v-model="filters.record_id" placeholder="记录ID" clearable style="width:120px;" />
         </el-form-item>
@@ -25,6 +34,10 @@
           <el-button type="primary" @click="load">查询</el-button>
         </el-form-item>
       </el-form>
+      <div style="color:#909399;font-size:12px;margin-top:8px;">
+        <el-icon style="vertical-align:middle;"><Lock /></el-icon>
+        依据 21 CFR Part 11，签名记录不可修改或删除；创建签名需通过密码二次验证。
+      </div>
     </el-card>
 
     <el-card>
@@ -41,11 +54,6 @@
         <el-table-column prop="signed_at" label="签名时间" width="170" />
         <el-table-column prop="ip_address" label="IP地址" width="140" />
         <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip />
-        <el-table-column label="操作" width="100" fixed="right">
-          <template #default="{ row }">
-            <el-button size="small" type="danger" @click="del(row.id)">删除</el-button>
-          </template>
-        </el-table-column>
       </el-table>
     </el-card>
 
@@ -98,10 +106,12 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { getSignatures, createSignature, deleteSignature } from '../api/esign'
+import { ElMessage } from 'element-plus'
+import { Lock } from '@element-plus/icons-vue'
+import { getSignatures, createSignature } from '../api/esign'
 
 export default {
+  components: { Lock },
   setup() {
     const signatures = ref([])
     const loading = ref(false)
@@ -109,7 +119,7 @@ export default {
     const dialogVisible = ref(false)
     const formRef = ref(null)
 
-    const filters = reactive({ record_type: '', record_id: '' })
+    const filters = reactive({ record_type: '', record_id: '', sign_meaning: '' })
     const form = reactive({
       record_type: '',
       record_id: null,
@@ -151,7 +161,9 @@ export default {
       loading.value = true
       try {
         const recordId = filters.record_id ? parseInt(filters.record_id, 10) : null
-        signatures.value = await getSignatures(filters.record_type || null, recordId)
+        signatures.value = await getSignatures(
+          filters.record_type || null, recordId, filters.sign_meaning || null,
+        )
       } catch (e) {
         ElMessage.error('加载签名记录失败')
       } finally {
@@ -189,19 +201,15 @@ export default {
         await load()
       } catch (e) {
         const detail = e.response?.data?.detail
-        ElMessage.error(detail || '签名创建失败')
+        const msg = typeof detail === 'object' ? detail?.message : detail
+        if (detail?.locked) {
+          ElMessage.error(`${msg || '签名账户已锁定'}（剩余重试：${detail.remaining_attempts ?? 0}）`)
+        } else {
+          ElMessage.error(msg || '签名创建失败')
+        }
       } finally {
         saving.value = false
       }
-    }
-
-    const del = async (id) => {
-      try {
-        await ElMessageBox.confirm('确认删除该签名记录？此操作不可撤销。', '警告', { type: 'error' })
-        await deleteSignature(id)
-        ElMessage.success('已删除')
-        await load()
-      } catch (e) { /* cancelled */ }
     }
 
     onMounted(load)
@@ -209,7 +217,7 @@ export default {
     return {
       signatures, loading, saving, dialogVisible, formRef,
       filters, form, rules,
-      load, submit, del,
+      load, submit,
       recordTypeLabel, onMeaningChange,
     }
   },

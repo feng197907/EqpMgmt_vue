@@ -26,3 +26,19 @@ class DocumentOut(DocumentBase):
     is_deleted: bool
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DocumentVersionOut(BaseModel):
+    """An immutable version snapshot of a document."""
+    id: int
+    document_id: int
+    version: str
+    doc_name: str
+    file_path: str
+    remarks: Optional[str] = None
+    uploaded_by: str
+    upload_time: Optional[datetime] = None
+    change_reason: Optional[str] = None
+    is_current: bool = True
+
+    model_config = ConfigDict(from_attributes=True)

@@ -352,3 +352,47 @@ def delete_repair_record(
                "删除维修记录")
     db.delete(record)
     db.commit()
+
+
+# ── Global lists / history filters / export data ───────────────────────────
+
+
+def list_all_plans(db: Session, *, device_id: Optional[int] = None) -> List[dict]:
+    """Return maintenance plans across all devices with device info."""
+    q = db.query(MaintenancePlan, Device).join(Device, MaintenancePlan.device_id == Device.id)
+    if device_id:
+        q = q.filter(MaintenancePlan.device_id == device_id)
+    rows = q.order_by(MaintenancePlan.next_due_date).all()
+    return [
+        {**_plan_to_out_dict(plan),
+         "device_code": device.device_code,
+         "device_name": device.device_name}
+        for plan, device in rows
+    ]
+
+
+def list_history(
+    db: Session,
+    *,
+    device_id: Optional[int] = None,
+    maintenance_type: Optional[str] = None,
+    year: Optional[int] = None,
+) -> List[MaintenanceRecord]:
+    """Return maintenance records with type/year filters."""
+    q = db.query(MaintenanceRecord)
+    if device_id:
+        q = q.filter(MaintenanceRecord.device_id == device_id)
+    if maintenance_type:
+        q = q.filter(MaintenanceRecord.maintenance_type == maintenance_type)
+    if year:
+        q = q.filter(MaintenanceRecord.performed_at >= f"{year}-01-01",
+                     MaintenanceRecord.performed_at <= f"{year}-12-31 23:59:59")
+    return q.order_by(MaintenanceRecord.performed_at.desc()).all()
+
+
+def list_all_repairs(db: Session, *, device_id: Optional[int] = None) -> List[DeviceRepairRecord]:
+    """Return repair records across all devices."""
+    q = db.query(DeviceRepairRecord)
+    if device_id:
+        q = q.filter(DeviceRepairRecord.device_id == device_id)
+    return q.order_by(DeviceRepairRecord.performed_at.desc()).all()

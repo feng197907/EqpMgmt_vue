@@ -2,7 +2,13 @@
   <div>
     <h2 style="margin:0 0 16px;">审批任务</h2>
 
-    <el-card>
+    <el-tabs v-model="activeTab" style="margin-bottom:16px;">
+      <el-tab-pane label="文档审批" name="documents" />
+      <el-tab-pane label="设备状态变更" name="changes" />
+    </el-tabs>
+
+    <!-- 文档审批 -->
+    <el-card v-if="activeTab === 'documents'">
       <el-table :data="requests" stripe v-loading="loading" empty-text="暂无待审批任务">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="doc_id" label="文档ID" width="80" />
@@ -27,18 +33,39 @@
         </el-table-column>
       </el-table>
     </el-card>
+
+    <!-- 设备状态变更审批 -->
+    <el-card v-else>
+      <el-table :data="changeRequests" stripe v-loading="changesLoading" empty-text="暂无待处理的状态变更">
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="device_id" label="设备ID" width="90" />
+        <el-table-column prop="new_status" label="目标状态" width="120" />
+        <el-table-column prop="reason" label="变更原因" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="requested_by" label="申请人" width="120" />
+        <el-table-column label="操作" width="200">
+          <template #default="{ row }">
+            <el-button size="small" type="success" @click="decideChange(row, 'approve')">批准</el-button>
+            <el-button size="small" type="danger" @click="decideChange(row, 'reject')">驳回</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
   </div>
 </template>
 
 <script>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api/auth'
+import { listDeviceChanges, decideDeviceChange } from '../api/device_changes'
 
 export default {
   setup() {
     const requests = ref([])
     const loading = ref(false)
+    const activeTab = ref('documents')
+    const changeRequests = ref([])
+    const changesLoading = ref(false)
 
     const load = async () => {
       loading.value = true
@@ -52,29 +79,78 @@ export default {
       }
     }
 
-    const approve = async (id) => {
+    // 电子签名确认：审批必须通过密码二次验证（21 CFR Part 11）
+    const signConfirm = async (id, action) => {
+      const isApprove = action === 'approve'
       try {
-        await ElMessageBox.confirm('确认通过该审批？', '提示', { type: 'success' })
-        await api.post(`/api/v1/approvals/${id}/approve`)
-        ElMessage.success('审批已通过')
+        const { value: password } = await ElMessageBox.prompt(
+          '请输入您的登录密码以完成电子签名确认（连续 3 次错误将锁定 5 分钟）：',
+          isApprove ? '电子签名 · 审批通过' : '电子签名 · 审批拒绝',
+          {
+            confirmButtonText: '签名并确认',
+            cancelButtonText: '取消',
+            inputType: 'password',
+            inputPattern: /\S+/,
+            inputErrorMessage: '请输入密码',
+            type: isApprove ? 'success' : 'warning',
+          },
+        )
+        await api.post(`/api/v1/approvals/${id}/${action}`, { password, comment: '' })
+        ElMessage.success(isApprove ? '审批已通过（已签名）' : '已拒绝（已签名）')
         await load()
-      } catch (e) { /* cancelled */ }
+      } catch (e) {
+        if (e !== 'cancel' && e !== 'close') {
+          const detail = e?.response?.data?.detail
+          const msg = typeof detail === 'object' ? detail?.message : detail
+          ElMessage.error(msg || '电子签名失败')
+          if (detail?.locked) await load()
+        }
+      }
     }
 
-    const reject = async (id) => {
-      try {
-        await ElMessageBox.confirm('确认拒绝该审批？', '警告', { type: 'error' })
-        await api.post(`/api/v1/approvals/${id}/reject`)
-        ElMessage.success('已拒绝')
-        await load()
-      } catch (e) { /* cancelled */ }
-    }
+    const approve = (id) => signConfirm(id, 'approve')
+    const reject = (id) => signConfirm(id, 'reject')
 
     const statusLabel = (s) => ({ pending: '待审批', approved: '已通过', rejected: '已拒绝' }[s] || s)
 
+    // 设备状态变更审批
+    const loadChanges = async () => {
+      changesLoading.value = true
+      try {
+        changeRequests.value = await listDeviceChanges({ status: 'pending' })
+      } catch (e) {
+        ElMessage.error('加载状态变更申请失败')
+      } finally {
+        changesLoading.value = false
+      }
+    }
+
+    const decideChange = async (row, action) => {
+      const isApprove = action === 'approve'
+      try {
+        const { value: password } = await ElMessageBox.prompt(
+          '请输入登录密码以完成电子签名确认：',
+          isApprove ? '签名 · 批准变更' : '签名 · 驳回变更',
+          { confirmButtonText: '签名并确认', cancelButtonText: '取消', inputType: 'password', inputPattern: /\S+/ },
+        )
+        await decideDeviceChange(row.id, { action, comment: '', password })
+        ElMessage.success(isApprove ? '已批准' : '已驳回')
+        await loadChanges()
+      } catch (e) {
+        if (e !== 'cancel' && e !== 'close') {
+          const detail = e?.response?.data?.detail
+          ElMessage.error((typeof detail === 'object' ? detail?.message : detail) || '操作失败')
+        }
+      }
+    }
+
+    watch(activeTab, (tab) => { if (tab === 'changes') loadChanges() })
     onMounted(load)
 
-    return { requests, loading, approve, reject, statusLabel }
+    return {
+      requests, loading, approve, reject, statusLabel,
+      activeTab, changeRequests, changesLoading, loadChanges, decideChange,
+    }
   },
 }
 </script>

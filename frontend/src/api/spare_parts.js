@@ -31,7 +31,9 @@ export async function listInbounds(partId) {
 }
 
 export async function inboundSparePart(partId, data) {
-  const res = await api.post(`/api/v1/spare-parts/${partId}/inbound`, data)
+  const res = await api.post(`/api/v1/spare-parts/${partId}/inbound`, {
+    spare_part_id: partId, ...data,
+  })
   return res.data
 }
 
@@ -41,11 +43,33 @@ export async function listConsumptions(partId) {
 }
 
 export async function consumeSparePart(partId, data) {
-  const res = await api.post(`/api/v1/spare-parts/${partId}/consumption`, data)
+  const res = await api.post(`/api/v1/spare-parts/${partId}/consumption`, {
+    spare_part_id: partId, ...data,
+  })
   return res.data
 }
 
 export async function resolveAlert(alertId) {
   const res = await api.post(`/api/v1/spare-parts/alerts/${alertId}/resolve`)
   return res.data
+}
+
+export async function getSpareStats(params) {
+  const res = await api.get('/api/v1/spare-parts/stats', { params })
+  return res.data
+}
+
+export async function exportSpareParts(params) {
+  const res = await api.get('/api/v1/spare-parts/export', { params, responseType: 'blob' })
+  const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' })
+  const url = URL.createObjectURL(blob)
+  const disposition = res.headers['content-disposition'] || ''
+  const match = disposition.match(/filename="?([^";]+)"?/)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = match ? match[1] : 'spare_parts.xlsx'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
 }

@@ -1,900 +1,429 @@
 # DMS API 参考文档
 
-> 面向集成开发者和前端开发者。所有路由需要登录认证（标注 ✅ 的除外）。
+> 适用于当前 **FastAPI + Vue 3** 版本（文档更新：2026-12-09）。
+> 除登录外所有端点均需 JWT 认证。完整交互式文档见启动后的 `/docs`（Swagger UI）与 `/redoc`。
 
 ---
 
 ## 目录
 
 1. [认证说明](#认证说明)
-2. [数据看板与首页](#数据看板与首页)
+2. [仪表盘与提醒中心](#仪表盘与提醒中心)
 3. [设备管理](#设备管理)
-4. [文档管理](#文档管理)
-5. [借阅管理](#借阅管理)
-6. [审批流程](#审批流程)
-7. [设备状态变更](#设备状态变更)
-8. [维护管理](#维护管理)
-9. [备件管理](#备件管理)
-10. [用户管理](#用户管理)
-11. [密码重置](#密码重置)
-12. [电子签名](#电子签名)
-13. [全局搜索](#全局搜索)
-14. [系统设置](#系统设置)
-15. [数据导出](#数据导出)
-16. [错误处理](#错误处理)
+4. [文档管理与版本历史](#文档管理与版本历史)
+5. [审批流程与设备状态变更](#审批流程与设备状态变更)
+6. [维护管理](#维护管理)
+7. [备件管理与成本统计](#备件管理与成本统计)
+8. [借阅管理](#借阅管理)
+9. [用户管理与密码重置](#用户管理与密码重置)
+10. [电子签名](#电子签名)
+11. [审计日志与系统设置](#审计日志与系统设置)
+12. [用户手册与前端错误上报](#用户手册与前端错误上报)
+13. [数据导出](#数据导出)
+14. [错误处理](#错误处理)
 
 ---
 
 ## 认证说明
 
-所有 API 端点（除 `/login` 外）均需要用户认证。
+- **认证方式**：JWT Bearer Token（Access + Refresh 双令牌）
+- **请求头**：`Authorization: Bearer <access_token>`
+- **登录端点**：`POST /api/v1/auth/login`（无需认证 ✅）
+- **默认账号**：`admin / admin123`（管理员）、`user / user123`（设备工程师）；首次登录强制修改密码
+- **未认证响应**：`401 {"detail": "..."}`；权限不足：`403`
+- **权限控制**：`middleware/rbac.py` 做路径级粗粒度拦截；API 层用 `require_role(*roles)` / `require_admin` 做二次校验
 
-- **认证方式**：Session Cookie（Flask-Login）
-- **登录端点**：`POST /login`
-- **注销端点**：`GET /logout`
-- **未认证响应**：302 重定向到 `/login`
+```bash
+# 登录
+curl -X POST http://localhost:8000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}'
 
-### 登录
-
-```
-POST /login
-Content-Type: application/x-www-form-urlencoded
-
-username=admin&password=admin123
-
-Response: 302 → /dashboard（成功）或 /login（失败）
-```
-
-### 权限控制
-
-API 端点通过以下方式控制访问：
-- `@login_required` 装饰器：需要登录
-- `current_user.has_permission("xxx")` 函数检查：需要特定权限
-- `current_user.is_admin`：需要管理员角色
-- 侧边栏菜单可见性基于 `MENU_PERMISSIONS` 配置
-
----
-
-## 数据看板与首页
-
-### 数据看板
-
-```
-GET /
-GET /dashboard
-```
-
-**权限**：所有已登录用户
-
-**响应**：渲染 `device_board.html`，显示设备统计概览。
-
-**模板变量**：
-| 变量 | 类型 | 说明 |
-|------|------|------|
-| `devices` | list | 设备列表 |
-| `status_counts` | dict | 各状态设备数量 |
-| `pagination` | object | 分页信息 |
-
-### 仪表盘 API
-
-```
-GET /api/dashboard/due-maintenance
-```
-
-**响应示例**：
-```json
+# 响应
 {
-  "count": 5,
-  "items": [
-    {
-      "device_code": "EQ-001",
-      "device_name": "反应釜",
-      "type": "calibration",
-      "next_date": "2026-06-01"
-    }
-  ]
+  "access_token": "eyJhbGciOi...",
+  "refresh_token": "eyJhbGciOi...",
+  "token_type": "bearer",
+  "must_change_password": false
 }
 ```
 
-```
-GET /api/dashboard/calibration-overdue-count
-```
+> ⚠️ `require_role()` 返回的是 FastAPI `Depends` 对象，正确写法是
+> `current_user: User = require_role(*ROLES)`，**不要**再包一层 `Depends()`。
 
-**响应**：`{ "count": 3 }`
+---
+
+## 仪表盘与提醒中心
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/dashboard/stats` | 统计概览（设备/维护/审批/借阅/备件） |
+| GET | `/api/v1/dashboard/due-maintenance` | 到期维护明细 |
+| GET | `/api/v1/dashboard/reminders?days=30` | 提醒中心聚合数据 |
 
 ### 提醒中心
 
 ```
-GET /reminders
+GET /api/v1/dashboard/reminders?days=30
 ```
 
-**权限**：所有已登录用户
+**权限**：所有已登录用户。**响应结构**：
 
-显示待办事项聚合：待审批文档、待处理设备变更、到期校准/维护。
-
-### 审计日志
-
+```json
+{
+  "calibration": [{"source":"document","id":1,"device_code":"EQ-001","device_name":"反应釜",
+                   "title":"校准证书","due_date":"2026-12-15","days_left":6,
+                   "severity":"warning","label":"7日内到期"}],
+  "maintenance": [{"id":2,"device_code":"EQ-002","maintenance_type":"maintenance",
+                   "due_date":"2026-12-07","days_left":-2,"severity":"danger","label":"已逾期"}],
+  "approvals": [{"id":3,"doc_name":"URS","created_by":"user","created_at":"..."}],
+  "borrowed": [{"id":4,"doc_name":"IQ报告","borrower":"张三","expected_return_date":"2026-12-01",
+                "severity":"danger"}],
+  "spare_alerts": [{"id":5,"spare_part_id":2,"alert_type":"low_stock","message":"库存不足"}],
+  "device_changes": [{"id":6,"device_id":1,"new_status":"retired","reason":"设备报废"}],
+  "summary": {"calibration_count":1,"maintenance_count":1,"approvals_count":1,
+              "borrowed_count":1,"spare_alerts_count":1,"device_changes_count":1,"total":6}
+}
 ```
-GET /audit_log
-```
 
-**权限**：`audit_log`
+`severity` 取值：`danger`（逾期）、`warning`（今日/7 日内）、`info`（需关注）。顶部铃铛与侧栏菜单徽章使用 `summary.total`。
 
 ---
 
 ## 设备管理
 
-### 设备详情
-
-```
-GET /<int:device_id>
-```
-
-**权限**：登录即可查看
-
-**模板变量**：
-| 变量 | 说明 |
-|------|------|
-| `device` | 设备完整信息 |
-| `documents` | 关联文档列表 |
-| `maintenance_plans` | 维护计划 |
-
-### 编辑设备
-
-```
-GET /<int:device_id>/edit
-POST /<int:device_id>/edit
-```
-
-**权限**：`device_management`
-
-**POST 参数**：
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| `name` | string | 是 | 设备名称 |
-| `model` | string | 否 | 型号 |
-| `location` | string | 否 | 位置 |
-| `department` | string | 否 | 部门 |
-
-### 删除设备
-
-```
-POST /<int:device_id>/delete
-```
-
-**权限**：`device_management`
-
-**响应**：302 重定向到设备看板
-
-### 切换设备状态
-
-```
-POST /<int:device_id>/toggle
-```
-
-**权限**：`device_management`
-
-切换设备启用/停用状态。
-
-### 变更设备状态
-
-```
-POST /<int:device_id>/change_status
-Content-Type: application/x-www-form-urlencoded
-
-new_status=maintenance
-```
-
-**权限**：`device_operation`
-
-**参数**：
-| 参数 | 说明 |
-|------|------|
-| `new_status` | 目标状态：`active`, `maintenance`, `inactive`, `retired`, `debug`, `standby`, `repair` |
-
-> 变更到关键状态（`inactive`/`retired`）将自动创建审批请求。
-
-### 设备列表导出
-
-```
-GET /devices/export
-```
-
-**权限**：登录即可
-
-**响应**：Excel 文件下载（`.xlsx`）
-
----
-
-## 文档管理
-
-### 上传文档
-
-```
-GET /upload_doc/<int:device_id>
-POST /upload_doc/<int:device_id>
-```
-
-**权限**：`document_upload`
-
-**POST 参数**（multipart/form-data）：
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| `files[]` | file | 是 | 上传的文件 |
-| `doc_type_per_file_N` | string | 否 | 每个文件的文档类型 |
-
-### 下载文档
-
-```
-GET /download/<int:doc_id>
-```
-
-**权限**：`document_view`
-
-**响应**：文件流（`Content-Disposition: attachment`）
-
-### 删除文档
-
-```
-POST /delete_doc/<int:doc_id>
-```
-
-**权限**：`document_archive`
-
-### 提交审批
-
-```
-POST /document/<int:doc_id>/submit
-```
-
-**权限**：`document_approval`
-
-将文档状态从 `draft` 变更为 `pending`，进入审批流程。
-
-### 文档列表
-
-```
-GET /documents
-```
-
-**权限**：`document_view`
-
-**查询参数**：
-| 参数 | 类型 | 说明 |
+| 方法 | 路径 | 说明 |
 |------|------|------|
-| `q` | string | 搜索关键词 |
-| `doc_type` | string | 文档类型筛选 |
-| `status` | string | 文档状态筛选 |
-| `device` | string | 关联设备筛选 |
-| `uploader` | string | 上传人筛选 |
+| GET | `/api/v1/devices/` | 设备列表（支持关键字、状态筛选） |
+| POST | `/api/v1/devices/` | 新增设备（admin） |
+| GET | `/api/v1/devices/{device_id}` | 设备详情 |
+| PUT | `/api/v1/devices/{device_id}` | 编辑设备（admin） |
+| DELETE | `/api/v1/devices/{device_id}` | 删除设备（admin） |
 
-### 文档历史
+> 设备列表通过 `GET /api/v1/devices/` 的查询参数筛选；全局搜索统一走 `GET /api/v1/search?q=`。当前版本**没有**独立的设备导出端点。
 
-```
-GET /documents/<int:doc_id>/history
-```
+**设备状态**：`active`（运行中）、`maintenance`（维护中）、`inactive`（停用）、`retired`（报废）、`debug`（调试）、`standby`（待机）、`repair`（维修）。
 
-**权限**：`document_view`
-
-### 文档导出
-
-```
-GET /documents/export
-```
-
-**权限**：`document_view`
+状态变更走审批流，见 [设备状态变更](#设备状态变更)。
 
 ---
 
-## 借阅管理
+## 文档管理与版本历史
 
-### 借阅文档
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/documents/` | 文档列表（`q`、`type` 筛选） |
+| POST | `/api/v1/documents/upload` | 上传文档（multipart/form-data） |
+| GET | `/api/v1/documents/{doc_id}` | 文档详情 |
+| GET | `/api/v1/documents/{doc_id}/download` | 下载当前版本 |
+| POST | `/api/v1/documents/{doc_id}/submit` | 提交审批 |
+| DELETE | `/api/v1/documents/{doc_id}` | 删除文档（admin；仅软删） |
+| GET | `/api/v1/documents/export` | 导出文档列表 xlsx |
+| GET | `/api/v1/documents/{doc_id}/versions` | 版本历史列表 |
+| GET | `/api/v1/documents/versions/{version_id}/download` | 下载历史版本 |
 
-```
-POST /borrow/<int:doc_id>
-Content-Type: application/x-www-form-urlencoded
-
-borrower=张三&department=生产部
-```
-
-**权限**：登录即可
-
-### 归还文档
-
-```
-POST /return/<int:borrow_id>
-```
-
-**权限**：登录即可
-
-### 借阅列表
+### 上传参数
 
 ```
-GET /borrow_list
+POST /api/v1/documents/upload
+Content-Type: multipart/form-data
+
+file=@...&doc_name=IQ报告&device_id=1&doc_type=iq&version=v2.0
+&change_reason=修订第3章&remarks=备注
 ```
 
-**权限**：登录即可
+上传时若同设备同类型文档已存在，旧版本会自动归档到 `document_versions` 表（不可变快照），`change_reason` 一并记录。
+
+### 版本历史响应示例
+
+```json
+[
+  {"id": 12, "document_id": 3, "version": "v1.0", "doc_name": "IQ报告",
+   "file_path": "uploads/xxx.pdf", "uploaded_by": "admin",
+   "upload_time": "2026-11-01T10:20:00", "change_reason": "首次上传", "is_current": false}
+]
+```
+
+> 路由顺序：`/export`、`/versions/{id}/download` 等静态路径必须定义在 `/{doc_id}` 之前。
 
 ---
 
-## 审批流程
+## 审批流程与设备状态变更
 
-### 审批待办列表
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/approvals/` | 审批任务列表 |
+| GET | `/api/v1/approvals/pending` | 待审批列表 |
+| POST | `/api/v1/approvals/{request_id}/approve` | 通过（需电子签名密码） |
+| POST | `/api/v1/approvals/{request_id}/reject` | 驳回（需电子签名密码） |
+| GET | `/api/v1/device-changes/` | 设备状态变更请求列表 |
+| POST | `/api/v1/device-changes/` | 提交状态变更申请 |
+| POST | `/api/v1/device-changes/{request_id}/decide` | 审批变更（admin / qa_manager），body 需 `action`、`password`（电子签名二次验证）、`comment` |
 
-```
-GET /approvals
-```
+`DeviceStatusRequest` 响应含 `current_status`（变更前状态）与 `new_status`（目标状态），用于 GMP 追溯。
 
-**权限**：`document_approval`
+### 审批决策（重要变更）
 
-显示所有待审批的文档和设备状态变更请求。
+审批**必须先通过电子签名密码验证，再生效**（不是事后补签）：
 
-### 审批决定
-
-```
-POST /approvals/<int:request_id>/decide
-Content-Type: application/x-www-form-urlencoded
-
-decision=approved&comment=同意
-```
-
-**权限**：`document_approval` 或 `quality_approval`
-
-**参数**：
-| 参数 | 说明 |
-|------|------|
-| `decision` | `approved` 或 `rejected` |
-| `comment` | 审批意见（可选） |
-
----
-
-## 设备状态变更
-
-### 变更请求列表
-
-```
-GET /device_changes
+```bash
+curl -X POST http://localhost:8000/api/v1/approvals/5/approve \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"comment":"同意","password":"当前用户密码"}'
 ```
 
-**权限**：登录即可
+**审批角色**：`admin`、`qa_manager`、`production_supervisor`、`validation_engineer`（middleware 与 API 层已统一）。
 
-### 处理变更请求
+**设备变更决策**：
 
+```bash
+POST /api/v1/device-changes/7/decide
+{"action":"approve","comment":"确认报废","password":"当前用户密码"}
 ```
-POST /device_changes/<int:req_id>/decide
-Content-Type: application/x-www-form-urlencoded
-
-decision=approved&comment=确认报废
-```
-
-**权限**：`quality_approval`
 
 ---
 
 ## 维护管理
 
-### 维护计划页面
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/maintenance/devices/{device_id}/plans` | 维护计划列表 |
+| POST | `/api/v1/maintenance/devices/{device_id}/plans` | 创建计划（admin） |
+| PUT | `/api/v1/maintenance/devices/{device_id}/plans/{plan_id}` | 编辑计划（admin） |
+| DELETE | `/api/v1/maintenance/devices/{device_id}/plans/{plan_id}` | 删除计划（admin） |
+| POST | `/api/v1/maintenance/devices/{device_id}/plans/{plan_id}/close` | 关闭计划（admin） |
+| GET | `/api/v1/maintenance/devices/{device_id}/plans/{plan_id}/records` | 维护记录列表 |
+| POST | `/api/v1/maintenance/devices/{device_id}/plans/{plan_id}/records` | 新增维护记录（admin） |
+| GET | `/api/v1/maintenance/devices/{device_id}/repair-records` | 维修记录列表 |
+| POST | `/api/v1/maintenance/devices/{device_id}/repair-records` | 新增维修记录（admin） |
+| DELETE | `/api/v1/maintenance/devices/{device_id}/repair-records/{record_id}` | 删除维修记录（admin） |
 
-```
-GET /device/<int:device_id>/maintenance/
-```
+**维护类型**：`maintenance`（保养）、`calibration`（校准）、`inspection`（巡检）。
 
-**权限**：`device_maintenance`
+### 维护导出与全局列表（独立路由前缀）
 
-### 创建维护计划
-
-```
-POST /device/<int:device_id>/maintenance/plan
-
-{
-  "type": "calibration",
-  "device_id": 1,
-  "interval_days": 90,
-  "description": "年度校准计划"
-}
-```
-
-**权限**：`device_maintenance`
-
-### 更新维护计划
-
-```
-PUT /device/<int:device_id>/maintenance/plan/<int:plan_id>
-```
-
-### 删除维护计划
-
-```
-DELETE /device/<int:device_id>/maintenance/plan/<int:plan_id>
-```
-
-### 关闭维护计划
-
-```
-POST /device/<int:device_id>/maintenance/plan/<int:plan_id>/close
-```
-
-### 创建维护记录
-
-```
-POST /device/<int:device_id>/maintenance/plan/<int:plan_id>/record
-
-{
-  "result": "qualified",
-  "executed_by": "设备工程师张三",
-  "remark": "校准完成，各项指标合格",
-  "spare_parts": [
-    {"spare_part_id": 1, "quantity": 2}
-  ]
-}
-```
-
-**权限**：`device_maintenance`
-
-> 提交维护记录时可选关联备件消耗。
-
-### 删除维护记录
-
-```
-POST /device/<int:device_id>/maintenance/record/<int:record_id>/delete
-```
-
-### 维护历史
-
-```
-GET /device/<int:device_id>/maintenance/history
-```
-
-**查询参数**：
-| 参数 | 说明 |
-|------|------|
-| `type` | 维护类型筛选 |
-| `year` | 年份筛选 |
-
-### 维护计划 API
-
-```
-GET /device/<int:device_id>/maintenance/api/plans
-GET /device/<int:device_id>/maintenance/api/records
-```
-
-**响应**：JSON 数组
-
-### 维修记录
-
-```
-GET /device/<int:device_id>/maintenance/repair          # 维修列表
-GET /device/<int:device_id>/maintenance/repair/new      # 新建维修页面
-POST /device/<int:device_id>/maintenance/repair/new     # 提交维修记录
-POST /device/<int:device_id>/maintenance/repair/<int:record_id>/delete  # 删除
-```
-
-### 全局维护列表
-
-```
-GET /maintenance/all
-```
-
-### 维护数据导出
-
-```
-GET /device/<int:device_id>/maintenance/export/plans     # 计划导出
-GET /device/<int:device_id>/maintenance/export/history   # 历史导出
-GET /device/<int:device_id>/maintenance/export/repair    # 维修导出
-```
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/maintenance-export/plans?device_id=&start_date=&end_date=` | 导出计划 xlsx |
+| GET | `/api/v1/maintenance-export/history?device_id=&maintenance_type=&year=` | 导出历史 xlsx |
+| GET | `/api/v1/maintenance-export/history-rows?device_id=&maintenance_type=&year=` | 历史 JSON（前端表格） |
+| GET | `/api/v1/maintenance-export/repairs?device_id=` | 导出维修 xlsx |
+| GET | `/api/v1/maintenance-export/all-plans?device_id=` | 全局计划 JSON |
 
 ---
 
-## 备件管理
+## 备件管理与成本统计
 
-### 备件列表
-
-```
-GET /spare-parts/
-```
-
-**权限**：`spare_part_management`
-
-**查询参数**：
-| 参数 | 说明 |
-|------|------|
-| `q` | 搜索关键词（名称/编码/型号/品牌） |
-| `category` | 分类筛选 |
-| `stock` | 库存状态：`low`/`out`/`normal`/`over` |
-
-### 备件 API
-
-```
-GET    /spare-parts/api/spare-parts              # 获取所有备件
-POST   /spare-parts/api/spare-parts              # 新增备件
-PUT    /spare-parts/api/spare-parts/<int:part_id> # 编辑备件
-POST   /spare-parts/api/spare-parts/<int:part_id>/toggle  # 启用/停用
-```
-
-**新增/编辑备件请求体**：
-```json
-{
-  "name": "O型密封圈",
-  "category": "seal",
-  "specification": "50×3.5mm",
-  "unit": "个",
-  "brand": "NOK",
-  "safety_stock_min": 10,
-  "safety_stock_max": 100,
-  "supplier_name": "XX密封件有限公司",
-  "supplier_contact": "李经理",
-  "supplier_phone": "13800000000",
-  "remark": ""
-}
-```
-
-### 备件入库
-
-```
-POST /spare-parts/api/spare-parts/<int:part_id>/inbound
-
-{
-  "quantity": 50,
-  "unit_price": 12.50,
-  "batch_no": "B2026-001",
-  "inbound_date": "2026-05-25",
-  "remark": "季度采购"
-}
-```
-
-**权限**：`spare_part_management`
-
-> 入库后自动更新 `current_stock` 和 `weighted_avg_price`。
-
-### 备件消耗
-
-```
-POST /spare-parts/api/consumptions
-
-{
-  "spare_part_id": 1,
-  "quantity": 3,
-  "remark": "日常维修消耗"
-}
-```
-
-**权限**：`spare_part_management`
-
-> 消耗后自动扣减库存并触发预警检查。
-
-### 批量消耗
-
-```
-POST /spare-parts/api/consumptions/batch
-
-{
-  "items": [
-    {"spare_part_id": 1, "quantity": 2},
-    {"spare_part_id": 3, "quantity": 1}
-  ],
-  "remark": "季度保养消耗"
-}
-```
-
-### 预警管理
-
-```
-GET  /spare-parts/alerts                              # 预警列表
-POST /spare-parts/api/alerts/<int:alert_id>/resolve   # 标记已处理
-```
-
-### 入库记录
-
-```
-GET /spare-parts/inbounds
-```
-
-### 消耗记录
-
-```
-GET /spare-parts/consumptions
-```
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/spare-parts/` | 备件列表（`q`、`category`、`stock` 筛选） |
+| POST | `/api/v1/spare-parts/` | 新增备件 |
+| GET | `/api/v1/spare-parts/{part_id}` | 备件详情 |
+| PUT | `/api/v1/spare-parts/{part_id}` | 编辑备件 |
+| DELETE | `/api/v1/spare-parts/{part_id}` | 删除备件 |
+| GET | `/api/v1/spare-parts/active-list` | 启用备件下拉 |
+| POST | `/api/v1/spare-parts/{part_id}/inbound` | 入库 |
+| POST | `/api/v1/spare-parts/{part_id}/consumption` | 消耗 |
+| GET | `/api/v1/spare-parts/{part_id}/inbounds` | 入库记录 |
+| GET | `/api/v1/spare-parts/{part_id}/consumptions` | 消耗记录 |
+| GET | `/api/v1/spare-parts/{part_id}/alerts` | 该备件预警 |
+| GET | `/api/v1/spare-parts/alerts-list/unresolved-count` | 未处理预警数 |
+| POST | `/api/v1/spare-parts/alerts/{alert_id}/resolve` | 处理预警 |
+| GET | `/api/v1/spare-parts/stats` | 成本统计 |
+| POST | `/api/v1/spare-parts/batch-consume` | 批量消耗 |
+| GET | `/api/v1/spare-parts/export` | 导出 xlsx |
 
 ### 成本统计
 
 ```
-GET /spare-parts/stats
+GET /api/v1/spare-parts/stats?start_date=2026-01-01&end_date=2026-12-31&part_id=3
 ```
 
-**查询参数**：
-| 参数 | 说明 |
-|------|------|
-| `start_date` | 开始日期 |
-| `end_date` | 结束日期 |
-| `device_id` | 按设备筛选 |
-
-### 备件数据导出
-
-```
-GET /spare-parts/export              # 备件列表导出
-GET /spare-parts/inbounds/export     # 入库记录导出
-GET /spare-parts/consumptions/export # 消耗记录导出
-```
-
----
-
-## 用户管理
-
-### 用户列表
-
-```
-GET /users
-```
-
-**权限**：`user_management`
-
-### 创建用户
-
-```
-POST /users/create
-Content-Type: application/x-www-form-urlencoded
-
-username=newuser&password=password123&role=equipment_engineer
-```
-
-**权限**：`user_management`
-
-### 切换用户状态
-
-```
-POST /users/<int:user_id>/toggle
-```
-
-**权限**：`user_management`
-
-启用/停用指定用户。
-
-### 设置用户权限
-
-```
-POST /users/<int:user_id>/permissions
-
+```json
 {
-  "permissions": ["device_management", "document_view", "device_maintenance"]
+  "total_cost": 1250.5,
+  "record_count": 18,
+  "by_part": [
+    {"spare_part_id": 3, "part_name": "O型密封圈", "quantity": 25, "cost": 312.5}
+  ]
 }
 ```
 
-**权限**：`user_management`（仅管理员可修改权限）
+### 批量消耗
 
-### 删除用户
-
+```bash
+POST /api/v1/spare-parts/batch-consume
+{"items":[{"spare_part_id":1,"quantity":2},{"spare_part_id":3,"quantity":1}],
+ "remark":"季度保养消耗"}
 ```
-POST /users/<int:user_id>/delete
-```
 
-**权限**：`user_management`
+> 入库后自动更新 `current_stock` 与加权平均价；消耗后自动触发预警检查。
 
 ---
 
-## 密码重置
+## 借阅管理
 
-### 忘记密码
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/borrowing/` | 借阅列表 |
+| POST | `/api/v1/borrowing/` | 借阅文档 |
+| GET | `/api/v1/borrowing/my` | 我的借阅 |
+| POST | `/api/v1/borrowing/{record_id}/return` | 归还文档 |
+| DELETE | `/api/v1/borrowing/{record_id}` | 删除借阅记录 |
 
-```
-GET /forgot-password
-POST /forgot-password
+借阅功能可通过系统设置 `borrowing_enabled` 开关关闭。
 
-username=admin
-```
+---
 
-**权限**：无需登录 ✅
+## 用户管理与密码重置
 
-提交后生成密码重置请求，管理员可在后台处理。
-
-### 管理员密码重置列表
-
-```
-GET /admin/password-resets
-```
-
-**权限**：管理类角色（`admin`/`qa_manager`/`production_supervisor`）
-
-### 执行密码重置
-
-```
-POST /admin/password-resets/<int:request_id>/reset
-```
-
-**权限**：管理类角色
-
-重置后用户密码将被设为系统默认值。
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/users/` | 用户列表（admin） |
+| POST | `/api/v1/users/` | 创建用户（admin） |
+| GET | `/api/v1/users/{user_id}` | 用户详情（admin） |
+| PUT | `/api/v1/users/{user_id}` | 编辑用户（admin） |
+| DELETE | `/api/v1/users/{user_id}` | 删除用户（admin） |
+| GET | `/api/v1/auth/me` | 当前用户信息 |
+| PUT | `/api/v1/auth/profile` | 修改个人资料 |
+| PUT | `/api/v1/auth/change-password` | 修改密码 |
+| POST | `/api/v1/auth/refresh` | 刷新令牌 |
+| POST | `/api/v1/password/request-reset` | 提交重置申请（无需登录 ✅） |
+| GET | `/api/v1/password/resets` | 重置申请列表 |
+| GET | `/api/v1/password/resets/count` | 待处理数 |
+| POST | `/api/v1/password/resets/{request_id}/reset` | 执行重置 |
+| POST | `/api/v1/password/resets/{request_id}/cancel` | 取消申请 |
 
 ---
 
 ## 电子签名
 
-### 签名验证 API
+符合 21 CFR Part 11 的签名机制：**密码二次验证 + 失败锁定 + 签名不可删除**。
 
-```
-POST /esign/api/verify
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/esign/` | 签名记录列表（支持 `record_type`、`record_id`、`sign_meaning` 筛选） |
+| POST | `/api/v1/esign/` | 手工创建签名（需密码） |
+| GET | `/api/v1/esign/lockout-status` | 查询当前用户锁定状态 |
+| POST | `/api/v1/esign/unlock` | 管理员解锁 |
 
+### 创建签名
+
+```bash
+POST /api/v1/esign/
 {
-  "username": "admin",
-  "password": "admin123",
-  "sign_meaning": "审批确认",
-  "record_type": "approval_request",
-  "record_id": 1
+  "record_type": "approval",
+  "record_id": 1,
+  "sign_meaning": "approved",
+  "sign_meaning_label": "审批通过",
+  "password": "当前用户密码",
+  "remark": "可选备注"
 }
 ```
 
-**权限**：`electronic_signature`
+**签名含义（sign_meaning）**：`approved`（审批通过）、`rejected`（驳回）、`executed`（执行确认）、`reviewed`（QA 审核）、`changed`（变更确认）。
 
-**响应示例**：
-```json
-{
-  "success": true,
-  "message": "签名验证成功",
-  "sign_id": 42
-}
-```
+### 失败锁定
 
-**错误响应**：
-```json
-{
-  "success": false,
-  "error": "密码错误",
-  "remaining_attempts": 2
-}
-```
-
-**签名含义（sign_meaning）**：
-| 值 | 说明 |
-|------|------|
-| `审批确认` | 文档审批签名 |
-| `执行确认` | 维护/校准执行确认 |
-| `审核确认` | QA 审核签名 |
-| `变更确认` | 设备状态变更确认 |
-
-### 签名锁定状态
-
-```
-GET /esign/api/lockout_status?username=admin
-```
-
-**响应**：
-```json
-{
-  "locked": false,
-  "remaining_attempts": 3
-}
-```
-
-### 签名解锁
-
-```
-POST /esign/api/unlock
-
-{
-  "username": "admin",
-  "admin_password": "admin_super_password"
-}
-```
-
-### 签名记录
-
-```
-GET /esign/records                         # 签名记录列表
-GET /esign/records/<record_type>/<int:record_id>  # 特定记录签名历史
-```
-
-**查询参数**（列表）：
-| 参数 | 说明 |
-|------|------|
-| `record_type` | 业务类型筛选 |
-| `sign_meaning` | 签名含义筛选 |
+- 密码错误累计 **3 次** → 账户锁定 **5 分钟**，期间返回 `429`
+- 锁定状态查询：`GET /api/v1/esign/lockout-status`
+  ```json
+  {"failed_attempts": 3, "locked_until": "2026-12-09T17:10:00", "is_locked": true}
+  ```
+- 管理员解锁（需管理员自身密码）：
+  ```bash
+  POST /api/v1/esign/unlock
+  {"username":"admin","admin_password":"管理员密码"}
+  ```
+- 签名记录**没有删除接口**；数据库层面仅支持软删除标记（`is_deleted`），前端无删除入口。
 
 ---
 
-## 全局搜索
+## 审计日志与系统设置
 
-### 搜索 API
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/audit-logs` | 日志列表（分页 + 多维筛选） |
+| GET | `/api/v1/audit-logs/target-types` | 目标类型下拉数据 |
+| GET | `/api/v1/audit-logs/export` | 导出日志 xlsx（导出行为留痕） |
+| GET | `/api/v1/settings` | 系统设置列表 |
+| PUT | `/api/v1/settings/{setting_key}` | 更新设置项 |
+| GET | `/api/v1/search?q=` | 全局搜索（设备/文档/备件） |
 
-```
-POST /search/api
-
-{
-  "q": "反应釜"
-}
-```
-
-**权限**：登录即可
-
-**响应**：
-```json
-{
-  "devices": [...],
-  "documents": [...],
-  "spare_parts": [...]
-}
-```
-
-### 搜索结果页面
+### 审计日志筛选
 
 ```
-GET /search/results?q=反应釜
+GET /api/v1/audit-logs?user=admin&action=upload&target_type=document
+  &start_date=2026-12-01&end_date=2026-12-31&page=1&page_size=50
 ```
 
-**权限**：登录即可
+响应字段含 `id`、`user`、`action`、`target_type`、`target_id`、`details`、`before_value`、`after_value`、`reason`、`ip_address`、`log_time`。
+
+**系统设置项**：
+
+| 键 | 说明 | 类型 |
+|----|------|------|
+| `borrowing_enabled` | 借阅功能开关 | 布尔 |
+| `approval_enabled` | 审批流程开关 | 布尔 |
+| `auto_approve_document` | 文档自动生效 | 布尔 |
+| `doc_auto_active` | 文档审批后自动生效 | 布尔 |
 
 ---
 
-## 系统设置
+## 用户手册与前端错误上报
 
-### 系统设置页面
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/v1/user-manual` | 渲染 `docs/使用手册.md` 为 HTML（需登录） |
+| POST | `/api/v1/log/js-error` | 前端 JS 错误上报（204，无需等待响应） |
 
-```
-GET /admin/settings
-POST /admin/settings
-```
-
-**权限**：`system_settings`
-
-**支持的设置项**：
-| 设置键 | 说明 | 可选值 |
-|--------|------|--------|
-| `borrowing_enabled` | 借阅功能开关 | `true` / `false` |
+用户手册按文件 mtime 缓存：修改 `docs/使用手册.md` 后，下一次请求即生效，无需重启或重新构建前端。若缺少 `markdown` 依赖，页面会显示"渲染失败"提示。
 
 ---
 
 ## 数据导出
 
-系统支持以下模块的 Excel 导出（`.xlsx` 格式，使用 `openpyxl` 库）：
+统一使用 `openpyxl` 生成 `.xlsx`，蓝底表头、冻结首行、自动筛选。
 
 | 导出端点 | 说明 |
 |----------|------|
-| `GET /devices/export` | 设备列表 |
-| `GET /documents/export` | 文档列表 |
-| `GET /spare-parts/export` | 备件列表 |
-| `GET /spare-parts/inbounds/export` | 入库记录 |
-| `GET /spare-parts/consumptions/export` | 消耗记录 |
-| `GET /device/<id>/maintenance/export/plans` | 维护计划 |
-| `GET /device/<id>/maintenance/export/history` | 维护历史 |
-| `GET /device/<id>/maintenance/export/repair` | 维修记录 |
+| `GET /api/v1/documents/export` | 文档列表 |
+| `GET /api/v1/spare-parts/export` | 备件列表 |
+| `GET /api/v1/maintenance-export/plans` | 维护计划 |
+| `GET /api/v1/maintenance-export/history` | 维护历史 |
+| `GET /api/v1/maintenance-export/repairs` | 维修记录 |
+| `GET /api/v1/audit-logs/export` | 审计日志（导出留痕） |
 
-所有导出端点均支持当前页面的筛选参数（搜索关键词、分类、日期范围等）。
+前端下载统一用 Axios `responseType: 'blob'` + `URL.createObjectURL`。
 
 ---
 
 ## 错误处理
 
-### HTTP 状态码
-
 | 状态码 | 说明 |
 |--------|------|
 | 200 | 成功 |
-| 201 | 创建成功 |
-| 302 | 重定向（登录/权限不足） |
+| 201 / 204 | 创建成功 / 无内容（JS 错误上报） |
 | 400 | 请求参数错误 |
-| 401 | 未认证 |
-| 403 | 权限不足 |
+| 401 | 未认证或令牌过期 |
+| 403 | 角色权限不足 |
 | 404 | 资源不存在 |
-| 429 | 请求频率限制（电子签名锁定） |
+| 422 | Pydantic 请求体验证失败 |
+| 429 | 电子签名密码失败过多，账户锁定 |
 | 500 | 服务器内部错误 |
 
-### API 错误响应格式
+**5xx 与 422 响应含 `trace_id`**，与 `logs/app.log`、`logs/error.log` 中的记录对应，便于定位。
 
 ```json
-{
-  "error": "具体错误信息",
-  "code": "ERROR_CODE"
-}
+{"detail":"Internal Server Error","error":"...","trace_id":"a1b2c3d4e5f6"}
 ```
 
-### 常见错误
-
-| 错误 | 原因 | 解决方案 |
-|------|------|----------|
-| `请先登录` | 未认证 | 先调用 `/login` |
-| `权限不足` | 角色无相应权限 | 联系管理员分配权限 |
-| `密码错误` | 电子签名密码不匹配 | 确认用户名和密码 |
-| `账号已锁定` | 签名失败超限 | 等待 5 分钟或管理员解锁 |
-| `库存不足` | 消耗量超过当前库存 | 先入库补充 |
+| 常见错误 | 原因 | 处理 |
+|----------|------|------|
+| `账号已锁定` | 签名密码连续错 3 次 | 等 5 分钟或管理员解锁 |
+| `库存不足` | 消耗量超过当前库存 | 先入库 |
+| `no such column` | 旧库缺新增列 | 启动时 `ensure_evolutionary_columns` 自动补列；确认已重启服务 |
 
 ---
 
-*本文档基于系统 v2.0 生成。API 路由总数：78 条。如有疑问，请查阅 [架构文档](./ARCHITECTURE.md)。*
+*当前业务路由约 78 条（另有 `/docs`、`/redoc`、`/openapi.json` 等自动路由）。路由清单以应用运行时 `app.routes` 为准。*

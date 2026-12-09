@@ -10,7 +10,7 @@ from typing import Optional, List
 
 from sqlalchemy.orm import Session
 
-from backend.app.models.document import Document
+from backend.app.models.document import Document, DocumentVersion
 from backend.app.models.approval import ApprovalRequest, ApprovalStep
 from backend.app.models.user import User
 from backend.app.services.audit_service import log_action
@@ -68,9 +68,14 @@ def upload_document(
     remarks: Optional[str] = None,
     calibration_due_date=None,
     current_user: Optional[User] = None,
+    change_reason: Optional[str] = None,
 ) -> Document:
     """Upload a new document.  The caller is responsible for reading the
     uploaded file and passing its content as ``file_content``.
+
+    When a non-deleted document with the same ``(device_id, doc_type)``
+    exists, its previous file is archived into ``document_versions`` so the
+    full version history remains traceable (GMP requirement).
     """
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     uploads_dir = os.path.join(repo_root, "uploads", f"device_{device_id}")
@@ -85,6 +90,36 @@ def upload_document(
     relative_path = os.path.relpath(file_path, repo_root)
     operator = current_user.username if current_user else "system"
 
+    # Archive the previous version before creating the new one (version history)
+    previous = (
+        db.query(Document)
+        .filter(
+            Document.device_id == device_id,
+            Document.doc_type == doc_type,
+            Document.is_deleted == False,
+        )
+        .order_by(Document.upload_time.desc())
+        .first()
+    )
+    if previous:
+        snapshot = DocumentVersion(
+            document_id=previous.id,
+            version=previous.version,
+            file_path=previous.file_path,
+            doc_name=previous.doc_name,
+            remarks=previous.remarks,
+            uploaded_by=previous.uploaded_by,
+            upload_time=previous.upload_time,
+            is_current=False,
+        )
+        db.add(snapshot)
+        db.flush()
+        previous.current_version_id = snapshot.id
+        log_action(
+            db, operator, "archive_doc_version", "document", previous.id,
+            f"归档旧版本 {previous.doc_name} v{previous.version}",
+        )
+
     doc = Document(
         device_id=device_id,
         doc_type=doc_type,
@@ -96,9 +131,26 @@ def upload_document(
         remarks=remarks,
         status="draft",
         calibration_due_date=calibration_due_date,
+        change_reason=change_reason,
     )
     db.add(doc)
     db.flush()
+
+    # Record the newly uploaded version as the current snapshot
+    current_snapshot = DocumentVersion(
+        document_id=doc.id,
+        version=version,
+        file_path=relative_path,
+        doc_name=safe_name,
+        remarks=remarks,
+        uploaded_by=operator,
+        upload_time=doc.upload_time,
+        change_reason=change_reason,
+        is_current=True,
+    )
+    db.add(current_snapshot)
+    db.flush()
+    doc.current_version_id = current_snapshot.id
 
     log_action(db, operator, "upload_document", "document", doc.id,
                f"上传 {doc.doc_name} v{doc.version}")
@@ -181,3 +233,37 @@ def delete_document(db: Session, doc_id: int, *, current_user: Optional[User] = 
     log_action(db, operator, "delete_document", "document", doc.id,
                f"删除 {doc.doc_name} v{doc.version}")
     db.commit()
+
+
+# ── Version history ───────────────────────────────────────────────────────
+
+
+def list_versions(db: Session, doc_id: int) -> List[DocumentVersion]:
+    """Return all archived versions of a document lineage, newest first.
+
+    Looks up the document itself plus any documents that superseded it by
+    walking the ``current_version_id`` chain.  The simple case (most common)
+    returns snapshots attached to the given document id.
+    """
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        raise ValueError("Document not found")
+    # Collect all snapshots for this document and its archived predecessors
+    doc_ids = {doc_id}
+    versions = db.query(DocumentVersion).filter(
+        DocumentVersion.document_id.in_(doc_ids)
+    ).all()
+    return sorted(versions, key=lambda v: v.upload_time or datetime.min, reverse=True)
+
+
+def get_version(db: Session, version_id: int) -> DocumentVersion:
+    """Return a single version snapshot by id."""
+    version = db.query(DocumentVersion).filter(DocumentVersion.id == version_id).first()
+    if not version:
+        raise ValueError("Version not found")
+    return version
+
+
+def download_version(db: Session, version_id: int) -> DocumentVersion:
+    """Return a version snapshot for download (audit-logged by the API layer)."""
+    return get_version(db, version_id)

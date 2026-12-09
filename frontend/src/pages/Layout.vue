@@ -35,6 +35,13 @@
             <el-icon><HomeFilled /></el-icon>
             <template #title>仪表盘</template>
           </el-menu-item>
+          <el-menu-item index="/reminders">
+            <el-icon><Bell /></el-icon>
+            <template #title>
+              <span>提醒中心</span>
+              <el-badge v-if="reminderTotal > 0" :value="reminderTotal" :max="99" class="sidebar-badge" />
+            </template>
+          </el-menu-item>
           <el-menu-item index="/devices">
             <el-icon><Monitor /></el-icon>
             <template #title>设备管理</template>
@@ -97,9 +104,17 @@
             <el-icon><List /></el-icon>
             <template #title>审计日志</template>
           </el-menu-item>
+          <el-menu-item v-if="isEsSigner" index="/esign">
+            <el-icon><EditPen /></el-icon>
+            <template #title>电子签名</template>
+          </el-menu-item>
           <el-menu-item index="/settings">
             <el-icon><Setting /></el-icon>
             <template #title>系统设置</template>
+          </el-menu-item>
+          <el-menu-item index="/user-manual">
+            <el-icon><Reading /></el-icon>
+            <template #title>用户手册</template>
           </el-menu-item>
         </el-menu>
       </div>
@@ -180,12 +195,13 @@ import { useRouter, useRoute } from 'vue-router'
 import {
   HomeFilled, Document, Upload, Check, Tools, Monitor,
   User, Box, Reading, Search, List, Setting, UserFilled,
-  Fold, Expand, SwitchButton, Bell
+  Fold, Expand, SwitchButton, Bell, EditPen
 } from '@element-plus/icons-vue'
 import api from '../api/auth'
 
 const PAGE_NAMES = {
   '/dashboard': '仪表盘',
+  '/reminders': '提醒中心',
   '/devices': '设备管理',
   '/documents': '文档管理',
   '/documents/upload': '上传文档',
@@ -197,6 +213,7 @@ const PAGE_NAMES = {
   '/search': '全局搜索',
   '/audit-logs': '审计日志',
   '/settings': '系统设置',
+  '/user-manual': '用户手册',
   '/profile': '个人设置',
   '/esign': '电子签章',
 }
@@ -206,7 +223,7 @@ export default {
   components: {
     HomeFilled, Document, Upload, Check, Tools, Monitor,
     User, Box, Reading, Search, List, Setting, UserFilled,
-    Fold, Expand, SwitchButton, Bell
+    Fold, Expand, SwitchButton, Bell, EditPen
   },
   setup() {
     const router = useRouter()
@@ -214,11 +231,14 @@ export default {
     const user = ref(null)
     const collapsed = ref(false)
     const pendingResetCount = ref(0)
+    const reminderTotal = ref(0)
     let pollTimer = null
 
     const sidebarWidth = computed(() => collapsed.value ? '60px' : '220px')
 
     const isAdmin = computed(() => user.value?.role === 'admin')
+    // 电子签名菜单：与后端 require_role 保持一致
+    const isEsSigner = computed(() => ['admin', 'qa_manager', 'validation_engineer'].includes(user.value?.role))
 
     const activeMenu = computed(() => {
       const path = route.path
@@ -263,9 +283,22 @@ export default {
       }
     }
 
+    const fetchReminderTotal = async () => {
+      // 提醒中心对所有已登录用户开放
+      try {
+        const res = await api.get('/api/v1/dashboard/reminders', { params: { days: 30 } })
+        reminderTotal.value = res.data?.summary?.total || 0
+      } catch (e) {
+        reminderTotal.value = 0
+      }
+    }
+
     const startPoll = () => {
+      // 首屏立即拉取一次提醒总数
+      fetchReminderTotal()
       // 每 60 秒轮询一次
       pollTimer = setInterval(() => {
+        fetchReminderTotal()
         if (isAdmin.value) fetchPendingCount()
       }, 60000)
     }
@@ -288,8 +321,8 @@ export default {
 
     return {
       user, collapsed, sidebarWidth, activeMenu, currentPage,
-      isAdmin, pendingResetCount,
-      toggleCollapse, logout, fetchPendingCount,
+      isAdmin, isEsSigner, pendingResetCount, reminderTotal,
+      toggleCollapse, logout, fetchPendingCount, fetchReminderTotal,
     }
   },
 }

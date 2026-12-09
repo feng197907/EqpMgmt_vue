@@ -57,7 +57,9 @@ class SparePartOut(BaseModel):
 
 
 class InboundCreate(BaseModel):
-    spare_part_id: int
+    # 备件 ID 已在 URL 路径中给出，body 中该字段冗余；设为可选以兼容
+    # 只提交表单字段的前端调用（此前必填会导致界面入库 422）。
+    spare_part_id: Optional[int] = None
     quantity: int
     unit_price: float = 0
     batch_no: Optional[str] = None
@@ -80,7 +82,7 @@ class InboundOut(BaseModel):
 
 
 class ConsumptionCreate(BaseModel):
-    spare_part_id: int
+    spare_part_id: Optional[int] = None
     quantity: int
     maintenance_record_id: Optional[int] = None
     batch_no: Optional[str] = None

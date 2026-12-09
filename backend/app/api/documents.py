@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, require_admin, get_current_user
 from backend.app.models.user import User
-from backend.app.schemas.document import DocumentCreate, DocumentOut
+from backend.app.schemas.document import DocumentCreate, DocumentOut, DocumentVersionOut
 from backend.app.services import document_service
 
 router = APIRouter()
@@ -32,7 +32,9 @@ def list_documents(
     return document_service.list_documents(db, q=q, device_id=device_id, uploader=uploader)
 
 
-@router.get("/{doc_id}", response_model=DocumentOut)
+# 用 Starlette 的 int 转换器：/export 等静态路径不会被当成 doc_id 解析。
+# 否则声明在后的 GET /api/v1/documents/export 会被本路由吞掉并返回 422。
+@router.get("/{doc_id:int}", response_model=DocumentOut)
 def get_document(doc_id: int, db: Session = Depends(get_db)):
     """Return a single document by ID."""
     try:
@@ -48,11 +50,12 @@ def upload_document(
     version: str = Form(...),
     remarks: Optional[str] = Form(None),
     calibration_due_date: Optional[str] = Form(None),
+    change_reason: Optional[str] = Form(None),
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Upload a new document file."""
+    """Upload a new document file (previous version is auto-archived)."""
     file_content = file.file.read()
     try:
         return document_service.upload_document(
@@ -65,6 +68,7 @@ def upload_document(
             remarks=remarks,
             calibration_due_date=calibration_due_date,
             current_user=current_user,
+            change_reason=change_reason,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -138,3 +142,42 @@ def export_documents(
             sio.truncate(0)
 
     return StreamingResponse(iter_csv(), media_type="text/csv")
+
+
+@router.get("/{doc_id}/versions", response_model=List[DocumentVersionOut])
+def list_document_versions(
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return the immutable version history of a document."""
+    try:
+        return document_service.list_versions(db, doc_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/versions/{version_id}/download")
+def download_document_version(
+    version_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Download a historical version snapshot."""
+    try:
+        version = document_service.download_version(db, version_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    path = version.file_path
+    if not os.path.isabs(path):
+        path = os.path.join(repo_root, path)
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Version file not found on disk")
+
+    from backend.app.services.audit_service import log_action
+    log_action(db, current_user.username, "download_doc_version", "document",
+               version.document_id, f"下载历史版本 v{version.version}")
+    db.commit()
+    return FileResponse(path, filename=f"{version.doc_name}", media_type="application/octet-stream")

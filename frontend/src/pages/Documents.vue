@@ -92,6 +92,9 @@
               <el-button size="small" @click="downloadDoc(row.id, row.doc_name)" style="padding:4px 8px;">
                 下载
               </el-button>
+              <el-button size="small" type="info" plain @click="openVersions(row)" style="padding:4px 8px;">
+                版本历史
+              </el-button>
               <el-button
                 size="small"
                 type="warning"
@@ -110,6 +113,28 @@
         </el-table-column>
       </el-table>
     </el-card>
+
+    <!-- 版本历史弹窗 -->
+    <el-dialog v-model="versionDialogVisible" title="文档版本历史" width="760px">
+      <p style="margin-top:0;color:#909399;">
+        文档：{{ currentDoc?.doc_name }} — 依据 GMP 要求，历史版本不可修改，可下载追溯。
+      </p>
+      <el-table :data="versions" stripe v-loading="versionsLoading" size="small" empty-text="暂无历史版本">
+        <el-table-column prop="version" label="版本" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.is_current ? 'success' : 'info'" size="small">v{{ row.version }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="uploaded_by" label="上传人" width="120" />
+        <el-table-column prop="upload_time" label="上传时间" width="170" />
+        <el-table-column prop="change_reason" label="变更原因" min-width="160" show-overflow-tooltip />
+        <el-table-column label="操作" width="90">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="downloadVersion(row)">下载</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -118,7 +143,8 @@ import { ref, onMounted } from 'vue'
 import { Upload, Check, Search, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  listDocuments, downloadDocument, submitDocument, deleteDocument
+  listDocuments, downloadDocument, submitDocument, deleteDocument,
+  listDocumentVersions, downloadDocumentVersion
 } from '../api/documents'
 
 export default {
@@ -128,6 +154,10 @@ export default {
     const docs = ref([])
     const loading = ref(false)
     const filters = ref({ q: '', type: '' })
+    const versionDialogVisible = ref(false)
+    const versions = ref([])
+    const versionsLoading = ref(false)
+    const currentDoc = ref(null)
 
     const load = async () => {
       loading.value = true
@@ -188,12 +218,36 @@ export default {
       return map[type] || type
     }
 
+    // 版本历史
+    const openVersions = async (doc) => {
+      currentDoc.value = doc
+      versionDialogVisible.value = true
+      versionsLoading.value = true
+      try {
+        versions.value = await listDocumentVersions(doc.id)
+      } catch (e) {
+        ElMessage.error('加载版本历史失败')
+      } finally {
+        versionsLoading.value = false
+      }
+    }
+
+    const downloadVersion = async (row) => {
+      try {
+        await downloadDocumentVersion(row.id, row.doc_name)
+      } catch (e) {
+        ElMessage.error('历史版本下载失败')
+      }
+    }
+
     const applyFilters = () => load()
     onMounted(load)
 
     return {
       docs, loading, filters, Search,
+      versionDialogVisible, versions, versionsLoading, currentDoc,
       applyFilters, load, downloadDoc, submitApproval, del,
+      openVersions, downloadVersion,
       statusClass, statusLabel, docTypeLabel
     }
   },

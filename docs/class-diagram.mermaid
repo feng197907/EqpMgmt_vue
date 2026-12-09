@@ -40,6 +40,21 @@ classDiagram
         +int download_count
         +bool is_deleted
         +date calibration_due_date
+        +int current_version_id
+        +str change_reason
+    }
+
+    class DocumentVersion {
+        +int id
+        +int document_id
+        +str version
+        +str file_path
+        +str doc_name
+        +str remarks
+        +str uploaded_by
+        +datetime upload_time
+        +str change_reason
+        +bool is_current
     }
 
     class ApprovalRequest {
@@ -209,6 +224,15 @@ classDiagram
         +bool is_deleted
     }
 
+    class ESignLockout {
+        +int id
+        +str username
+        +int failed_attempts
+        +datetime locked_until
+        +int MAX_SIGN_ATTEMPTS
+        +int LOCKOUT_MINUTES
+    }
+
     class DeviceStatusRequest {
         +int id
         +int device_id
@@ -235,6 +259,7 @@ classDiagram
     }
 
     Device "1" --o "*" Document : has
+    Document "1" --o "*" DocumentVersion : archives
     Device "1" --o "*" MaintenancePlan : has
     Device "1" --o "*" DeviceRepairRecord : has
     Device "1" --o "*" DeviceStatusRequest : has

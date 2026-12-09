@@ -2,9 +2,17 @@
   <div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
       <h2 style="margin:0;">备件管理</h2>
-      <el-button type="primary" @click="openCreate">
-        <el-icon><Plus /></el-icon> 新增备件
-      </el-button>
+      <div>
+        <el-button type="info" plain @click="openStats" style="margin-right:8px;">
+          成本统计
+        </el-button>
+        <el-button type="success" plain @click="exportParts" style="margin-right:8px;">
+          导出 Excel
+        </el-button>
+        <el-button type="primary" @click="openCreate">
+          <el-icon><Plus /></el-icon> 新增备件
+        </el-button>
+      </div>
     </div>
 
     <!-- Filter -->
@@ -191,6 +199,36 @@
         <el-button type="warning" :loading="consuming" @click="doConsume">确认消耗</el-button>
       </template>
     </el-dialog>
+
+    <!-- 成本统计弹窗 -->
+    <el-dialog v-model="statsVisible" title="备件消耗成本统计" width="720px">
+      <el-form :inline="true">
+        <el-form-item label="开始日期">
+          <el-date-picker v-model="statsRange[0]" type="date" value-format="YYYY-MM-DD" placeholder="开始" style="width:150px;" />
+        </el-form-item>
+        <el-form-item label="结束日期">
+          <el-date-picker v-model="statsRange[1]" type="date" value-format="YYYY-MM-DD" placeholder="结束" style="width:150px;" />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="loadStats">查询</el-button>
+        </el-form-item>
+      </el-form>
+      <el-row :gutter="16" style="margin-bottom:16px;">
+        <el-col :span="12">
+          <el-card shadow="never"><div style="font-size:22px;font-weight:600;">¥{{ stats.total_cost || 0 }}</div><div style="color:#909399;">消耗总成本</div></el-card>
+        </el-col>
+        <el-col :span="12">
+          <el-card shadow="never"><div style="font-size:22px;font-weight:600;">{{ stats.record_count || 0 }}</div><div style="color:#909399;">消耗记录数</div></el-card>
+        </el-col>
+      </el-row>
+      <el-table :data="stats.by_part || []" stripe size="small" empty-text="暂无消耗数据">
+        <el-table-column prop="part_name" label="备件名称" min-width="160" />
+        <el-table-column prop="quantity" label="消耗数量" width="110" />
+        <el-table-column prop="cost" label="成本" width="120">
+          <template #default="{ row }">¥{{ row.cost }}</template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -200,7 +238,7 @@ import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listSpareParts, createSparePart, updateSparePart, deleteSparePart,
-  inboundSparePart, consumeSparePart,
+  inboundSparePart, consumeSparePart, getSpareStats, exportSpareParts,
 } from '../api/spare_parts'
 
 const categories = [
@@ -223,6 +261,9 @@ export default {
     const dialogVisible = ref(false)
     const inboundVisible = ref(false)
     const consumeVisible = ref(false)
+    const statsVisible = ref(false)
+    const statsRange = ref([])
+    const stats = reactive({ total_cost: 0, record_count: 0, by_part: [] })
     const isEdit = ref(false)
     const editId = ref(null)
     const currentPart = ref(null)
@@ -376,15 +417,46 @@ export default {
       }
     }
 
+    // 成本统计与导出
+    const openStats = () => {
+      statsVisible.value = true
+      loadStats()
+    }
+    const loadStats = async () => {
+      try {
+        const params = {}
+        if (statsRange.value?.[0]) params.start_date = statsRange.value[0]
+        if (statsRange.value?.[1]) params.end_date = statsRange.value[1]
+        const data = await getSpareStats(params)
+        Object.assign(stats, data)
+      } catch (e) {
+        ElMessage.error('加载成本统计失败')
+      }
+    }
+    const exportParts = async () => {
+      try {
+        const params = {}
+        if (filters.search) params.search = filters.search
+        if (filters.category) params.category = filters.category
+        if (filters.stock) params.stock_filter = filters.stock
+        await exportSpareParts(params)
+        ElMessage.success('备件列表已导出')
+      } catch (e) {
+        ElMessage.error('导出失败')
+      }
+    }
+
     onMounted(() => load())
 
     return {
       parts, loading, saving, inbounding, consuming, filters,
-      dialogVisible, inboundVisible, consumeVisible, isEdit, editId,
+      dialogVisible, inboundVisible, consumeVisible, statsVisible, statsRange, stats,
+      isEdit, editId,
       currentPart, formRef, form, inboundForm, consumeForm, rules,
       categories, categoryLabel,
       load, openCreate, openEdit, submit, del,
       openInbound, doInbound, openConsume, doConsume,
+      openStats, loadStats, exportParts,
     }
   },
 }

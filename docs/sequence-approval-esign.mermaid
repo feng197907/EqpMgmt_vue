@@ -3,10 +3,9 @@ sequenceDiagram
     actor Approver
     participant DocRouter as api/documents.py
     participant ApprovalRouter as api/approvals.py
-    participant ESignRouter as api/esign.py
+    participant ESignService as services/esign_service.py
     participant DocService as services/document_service.py
     participant ApprovalService as services/approval_service.py
-    participant ESignService as services/esign_service.py
     participant AuditService as services/audit_service.py
     participant DB as SQLAlchemy Session
 
@@ -23,12 +22,19 @@ sequenceDiagram
     DocService->>DB: doc.status = "pending"
     DocService-->>DocRouter: {status: "pending", request_id}
 
-    Approver->>ApprovalRouter: POST /api/v1/approvals/{id}/approve
-    ApprovalRouter->>ApprovalService: approve_request(db, user, request_id)
-    ApprovalService->>ESignService: require_esign(user, password, "document", doc_id, "approved")
-    ESignService->>ESignService: verify_signature(user, password)
-    ESignService->>DB: db.add(ElectronicSignature)
-    ApprovalService->>DB: step.status = "approved"
-    ApprovalService->>DB: doc.status = "active"
-    ApprovalService->>AuditService: log_action("approve_request", before/after)
-    ApprovalService-->>ApprovalRouter: {status: "approved"}
+    Approver->>ApprovalRouter: POST /api/v1/approvals/{id}/approve {comment, password}
+    Note over ApprovalRouter,ESignService: 先验签，后批准（不是事后补签）
+    ApprovalRouter->>ESignService: verify_signature_password(db, username, password)
+    ESignService->>DB: 校验 esign_lockouts（3 次失败锁 5 分钟）
+    alt 密码错误 / 已锁定
+        ESignService-->>ApprovalRouter: SignatureVerificationError
+        ApprovalRouter-->>Approver: 403 / 429（审批不生效）
+    else 密码正确
+        ApprovalRouter->>ApprovalService: approve_request(db, request_id, current_user)
+        ApprovalService->>DB: step.status = "approved"
+        ApprovalService->>DB: doc.status = "active"
+        ApprovalService->>AuditService: log_action("approve_request", before/after)
+        ApprovalRouter->>ESignService: create_signature(db, record_type="approval", sign_meaning="approved", ip)
+        ESignService->>DB: db.add(ElectronicSignature)（不可删）
+        ApprovalRouter-->>Approver: {status: "approved"}
+    end

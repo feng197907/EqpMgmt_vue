@@ -8,7 +8,7 @@ the side-effect import is intentional.
 
 from backend.app.models.user import User  # noqa: F401
 from backend.app.models.device import Device  # noqa: F401
-from backend.app.models.document import Document  # noqa: F401
+from backend.app.models.document import Document, DocumentVersion  # noqa: F401
 from backend.app.models.maintenance import (  # noqa: F401
     MaintenancePlan,
     MaintenanceRecord,
@@ -23,6 +23,6 @@ from backend.app.models.spare_part import (  # noqa: F401
     SparePartConsumption,
     SparePartAlert,
 )
-from backend.app.models.esign import ElectronicSignature  # noqa: F401
+from backend.app.models.esign import ElectronicSignature, ESignLockout  # noqa: F401
 from backend.app.models.device_change import DeviceStatusRequest  # noqa: F401
 from backend.app.models.password_reset import PasswordResetRequest  # noqa: F401

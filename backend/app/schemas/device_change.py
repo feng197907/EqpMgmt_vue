@@ -20,6 +20,7 @@ class DeviceChangeOut(BaseModel):
     """Schema for a device status-change response."""
     id: int
     device_id: int
+    current_status: Optional[str] = None
     new_status: str
     reason: Optional[str] = None
     requested_by: Optional[str] = None
@@ -33,6 +34,11 @@ class DeviceChangeOut(BaseModel):
 
 
 class DeviceChangeDecision(BaseModel):
-    """Schema for approving or rejecting a device status-change request."""
+    """Schema for approving or rejecting a device status-change request.
+
+    ``password`` is the approver's login password, re-verified as an
+    electronic signature before the decision takes effect.
+    """
     action: str = "approve"   # "approve" or "reject"
     comment: Optional[str] = None
+    password: str = ""

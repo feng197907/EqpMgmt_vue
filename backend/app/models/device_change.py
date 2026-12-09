@@ -14,6 +14,7 @@ class DeviceStatusRequest(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
+    current_status = Column(String(32), nullable=True)  # 变更前状态，便于 GMP 追溯
     new_status = Column(String(32), nullable=False)
     reason = Column(String(1000), nullable=True)
     requested_by = Column(String(128), nullable=False)

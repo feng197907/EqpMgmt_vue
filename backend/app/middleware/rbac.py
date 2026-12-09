@@ -52,7 +52,7 @@ PUBLIC_PREFIXES: FrozenSet[str] = frozenset(
 
 ROUTE_ROLE_MAP: Dict[str, Set[str]] = {
     "/api/v1/users": {"admin"},
-    "/api/v1/approvals": {"admin", "qa_manager", "validation_engineer"},
+    "/api/v1/approvals": {"admin", "qa_manager", "validation_engineer", "production_supervisor"},
     "/api/v1/maintenance": {"admin", "equipment_engineer", "metrology_engineer"},
     "/api/v1/spare-parts": {"admin", "equipment_engineer", "production_supervisor"},
     "/api/v1/borrowing": {"admin", "archivist"},

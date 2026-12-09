@@ -15,6 +15,16 @@ const routes = [
         component: () => import('../pages/Dashboard.vue'),
       },
       {
+        path: '/reminders',
+        name: 'Reminders',
+        component: () => import('../pages/Reminders.vue'),
+      },
+      {
+        path: '/user-manual',
+        name: 'UserManual',
+        component: () => import('../pages/UserManual.vue'),
+      },
+      {
         path: '/documents',
         name: 'Documents',
         component: () => import('../pages/Documents.vue'),

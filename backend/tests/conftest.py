@@ -5,8 +5,6 @@ function gets a fresh database schema and a clean session.
 """
 
 from contextlib import asynccontextmanager
-from unittest.mock import patch
-
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -15,37 +13,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-# ── Patch config BEFORE importing modules that depend on it ──────────────
-# We patch Settings.__init__ to skip the SQLite rejection check so that
-# an in-memory SQLite engine can be used for tests without needing MySQL.
-import backend.app.core.config as _config_mod
-
-_original_settings_init = _config_mod.Settings.__init__
-
-
-def _patched_settings_init(self) -> None:
-    """Settings.__init__ that allows SQLite URLs (for testing)."""
-    import os
-    self.SECRET_KEY: str = os.environ.get("SECRET_KEY", "test-secret-key")
-    self.ALGORITHM: str = os.environ.get("JWT_ALGORITHM", "HS256")
-    self.ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
-        os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 60)
-    )
-    self.REFRESH_TOKEN_EXPIRE_MINUTES: int = int(
-        os.environ.get("REFRESH_TOKEN_EXPIRE_MINUTES", 60 * 24 * 7)
-    )
-    # Use SQLite in-memory for tests (skip the MySQL-only validation)
-    self.SQLALCHEMY_DATABASE_URL: str = "sqlite:///:memory:"
-    self.DB_POOL_SIZE: int = 5
-    self.DB_MAX_OVERFLOW: int = 10
-    self.DB_POOL_RECYCLE: int = 3600
-    self.DB_POOL_PRE_PING: bool = False
-    self.PASSWORD_MIN_LENGTH: int = 8
-
-
-_config_mod.Settings.__init__ = _patched_settings_init
-
-# Now we can safely import the rest — the patched Settings will use SQLite
+# The application defaults to SQLite; tests use a separate in-memory database.
 from backend.app.db.session import Base
 from backend.app.main import app
 from backend.app.api.deps import get_db

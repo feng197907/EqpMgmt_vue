@@ -1,18 +1,108 @@
 """Electronic-signature service — signature recording, verification, and locking.
 
 Implements 21 CFR Part 11 compliance features:
-- Each signature is immutable after creation (soft-delete only via ``is_deleted``).
+- Each signature is immutable after creation (no delete endpoint).
 - The ``(record_type, record_id, sign_meaning)`` tuple acts as a locking
   table to prevent duplicate signatures with the same meaning.
+- Password re-verification with 3-strike / 5-minute lockout.
 """
 
-from typing import Optional, List
+from datetime import datetime, timedelta
+from typing import Optional, List, Tuple
 
 from sqlalchemy.orm import Session
 
-from backend.app.models.esign import ElectronicSignature
+from backend.app.models.esign import ElectronicSignature, ESignLockout
 from backend.app.models.user import User
 from backend.app.services.audit_service import log_action
+from backend.app.services.auth_service import verify_password
+
+
+class SignatureVerificationError(Exception):
+    """Raised when signature password verification fails or account is locked."""
+
+    def __init__(self, message: str, remaining_attempts: int = 0, locked: bool = False):
+        super().__init__(message)
+        self.remaining_attempts = remaining_attempts
+        self.locked = locked
+
+
+def get_lockout_status(db: Session, username: str) -> dict:
+    """Return lockout status for a username.
+
+    Automatically clears an expired lockout so the user can retry.
+    """
+    row = db.query(ESignLockout).filter(ESignLockout.username == username).first()
+    if not row:
+        return {"locked": False, "remaining_attempts": ESignLockout.MAX_SIGN_ATTEMPTS}
+    if row.locked_until and row.locked_until <= datetime.utcnow():
+        row.failed_attempts = 0
+        row.locked_until = None
+        db.commit()
+        return {"locked": False, "remaining_attempts": ESignLockout.MAX_SIGN_ATTEMPTS}
+    if row.locked_until and row.locked_until > datetime.utcnow():
+        return {"locked": True, "remaining_attempts": 0,
+                "locked_until": row.locked_until.isoformat()}
+    return {"locked": False,
+            "remaining_attempts": max(0, ESignLockout.MAX_SIGN_ATTEMPTS - row.failed_attempts)}
+
+
+def verify_signature_password(db: Session, username: str, password: str) -> None:
+    """Verify the signer's password with 3-strike lockout.
+
+    Raises :class:`SignatureVerificationError` on wrong password / lockout.
+    On success resets the failure counter.  Caller must pass the *plain*
+    password supplied by the client; it is never logged or stored.
+    """
+    status = get_lockout_status(db, username)
+    if status["locked"]:
+        raise SignatureVerificationError(
+            f"签名账户已锁定，请 {ESignLockout.LOCKOUT_MINUTES} 分钟后重试或联系管理员解锁",
+            locked=True,
+        )
+
+    user = db.query(User).filter(User.username == username).first()
+    if not user or not password or not verify_password(password, user.password):
+        row = db.query(ESignLockout).filter(ESignLockout.username == username).first()
+        if not row:
+            row = ESignLockout(username=username, failed_attempts=0)
+            db.add(row)
+        row.failed_attempts = (row.failed_attempts or 0) + 1
+        remaining = max(0, ESignLockout.MAX_SIGN_ATTEMPTS - row.failed_attempts)
+        if row.failed_attempts >= ESignLockout.MAX_SIGN_ATTEMPTS:
+            row.locked_until = datetime.utcnow() + timedelta(minutes=ESignLockout.LOCKOUT_MINUTES)
+            db.commit()
+            raise SignatureVerificationError(
+                f"密码连续错误 {ESignLockout.MAX_SIGN_ATTEMPTS} 次，账户锁定 {ESignLockout.LOCKOUT_MINUTES} 分钟",
+                locked=True,
+            )
+        db.commit()
+        raise SignatureVerificationError("密码错误，无法签名", remaining_attempts=remaining)
+
+    # Success — clear any prior failures
+    row = db.query(ESignLockout).filter(ESignLockout.username == username).first()
+    if row and (row.failed_attempts or row.locked_until):
+        row.failed_attempts = 0
+        row.locked_until = None
+        db.commit()
+
+
+def unlock_signature_account(
+    db: Session, username: str, *, admin_password: str, admin_user: User,
+) -> None:
+    """Unlock a locked signature account after verifying the *admin's* password."""
+    if not verify_password(admin_password or "", admin_user.password):
+        raise ValueError("管理员密码验证失败，无法解锁")
+    row = db.query(ESignLockout).filter(ESignLockout.username == username).first()
+    if not row:
+        raise ValueError("该账户没有签名锁定记录")
+    row.failed_attempts = 0
+    row.locked_until = None
+    log_action(
+        db, admin_user.username, "unlock_esign", "esign_lockout", row.id,
+        f"管理员解锁签名账户 {username}",
+    )
+    db.commit()
 
 
 def create_signature(
@@ -77,13 +167,16 @@ def list_signatures(
     *,
     record_type: Optional[str] = None,
     record_id: Optional[int] = None,
+    sign_meaning: Optional[str] = None,
 ) -> List[ElectronicSignature]:
-    """Return electronic signatures, optionally filtered by record."""
+    """Return electronic signatures, optionally filtered by record / meaning."""
     q = db.query(ElectronicSignature).filter(ElectronicSignature.is_deleted == False)
     if record_type:
         q = q.filter(ElectronicSignature.record_type == record_type)
     if record_id is not None:
         q = q.filter(ElectronicSignature.record_id == record_id)
+    if sign_meaning:
+        q = q.filter(ElectronicSignature.sign_meaning == sign_meaning)
     return q.order_by(ElectronicSignature.signed_at.desc()).all()
 
 

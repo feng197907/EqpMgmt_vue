@@ -1,8 +1,34 @@
-.venv/
+# Python
 __pycache__/
-*.pyc
-*.log
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Frontend / Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+
+# Runtime data (never commit local DB or uploads)
 dms.db
-equipment.db
+*.db
+*.sqlite
+*.sqlite3
 uploads/
+logs/
+*.log
 .env
+
+# Tooling / IDE
+.workbuddy/
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# 临时验收/推送脚本（不进仓库）
+_qa*
+_mcp_*.py

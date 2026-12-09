@@ -565,3 +565,53 @@ html, body, #app {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* ─── 移动端适配（对齐旧版 390px 响应式） ─────────────────── */
+
+/* 表格容器允许横向滚动，首列吸附便于对照 */
+@media (max-width: 768px) {
+  .el-table {
+    font-size: 12px;
+  }
+  .el-table .el-table__cell {
+    padding: 6px 0;
+  }
+  .el-table__body-wrapper .cell {
+    white-space: nowrap;
+  }
+  /* 首列吸附：所有带 .table-card 的表格 */
+  .table-card .el-table__header-wrapper th:first-child,
+  .table-card .el-table__body-wrapper td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #fff;
+  }
+  .table-card .el-table__header-wrapper th:first-child {
+    z-index: 3;
+    background: var(--table-header-bg, #f8fafc);
+  }
+  /* 低频列（IP、时间、上传者）在窄屏隐藏 */
+  .el-table__cell:has(.cell) {
+    /* 由各页面按需添加 .low-priority-col class */
+  }
+  .low-priority-col {
+    display: none;
+  }
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .filter-bar-left, .filter-bar-right {
+    flex-wrap: wrap;
+  }
+  .metric-card {
+    margin-bottom: 8px;
+  }
+}

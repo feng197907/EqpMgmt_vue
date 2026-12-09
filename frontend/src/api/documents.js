@@ -47,3 +47,24 @@ export async function exportDocuments(params) {
   const res = await api.get('/api/v1/documents/export', { params, responseType: 'blob' })
   return res.data
 }
+
+export async function listDocumentVersions(docId) {
+  const res = await api.get(`/api/v1/documents/${docId}/versions`)
+  return res.data
+}
+
+export async function downloadDocumentVersion(versionId, filename) {
+  const res = await api.get(`/api/v1/documents/versions/${versionId}/download`, {
+    responseType: 'blob',
+  })
+  const contentType = res.headers['content-type'] || 'application/octet-stream'
+  const blob = new Blob([res.data], { type: contentType })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename || `version_${versionId}`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
