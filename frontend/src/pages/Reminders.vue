@@ -1,56 +1,46 @@
 <template>
   <div>
     <div class="page-header">
-      <div>
-        <h2 style="margin:0;">提醒中心</h2>
-        <p style="margin:4px 0 0;color:#909399;">
+      <div class="page-header-left">
+        <h1 class="page-title">提醒中心</h1>
+        <p class="page-subtitle">
           校准到期、维护到期与待办事项集中展示（共 {{ summary.total || 0 }} 项）
         </p>
       </div>
-      <el-button @click="load" :loading="loading">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
+      <div class="page-header-right">
+        <el-button @click="load" :loading="loading">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+      </div>
     </div>
 
-    <!-- 概览卡片 -->
-    <el-row :gutter="12" style="margin-bottom:16px;">
-      <el-col :xs="12" :sm="8" :md="4">
-        <el-card shadow="never" class="summary-card">
-          <div class="summary-value">{{ summary.calibration_count || 0 }}</div>
-          <div class="summary-label">校准到期</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="8" :md="4">
-        <el-card shadow="never" class="summary-card">
-          <div class="summary-value">{{ summary.maintenance_count || 0 }}</div>
-          <div class="summary-label">维护到期</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="8" :md="4">
-        <el-card shadow="never" class="summary-card">
-          <div class="summary-value">{{ summary.approvals_count || 0 }}</div>
-          <div class="summary-label">待审批</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="8" :md="4">
-        <el-card shadow="never" class="summary-card">
-          <div class="summary-value">{{ summary.borrowed_count || 0 }}</div>
-          <div class="summary-label">借阅中</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="8" :md="4">
-        <el-card shadow="never" class="summary-card">
-          <div class="summary-value">{{ summary.spare_alerts_count || 0 }}</div>
-          <div class="summary-label">备件预警</div>
-        </el-card>
-      </el-col>
-      <el-col :xs="12" :sm="8" :md="4">
-        <el-card shadow="never" class="summary-card">
-          <div class="summary-value">{{ summary.device_changes_count || 0 }}</div>
-          <div class="summary-label">待变更</div>
-        </el-card>
-      </el-col>
-    </el-row>
+    <!-- 概览：合成为一块，避免六个白块并排显得零碎 -->
+    <div class="summary-panel">
+      <div class="summary-item">
+        <span class="summary-item__value">{{ summary.calibration_count || 0 }}</span>
+        <span class="summary-item__label">校准到期</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-item__value">{{ summary.maintenance_count || 0 }}</span>
+        <span class="summary-item__label">维护到期</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-item__value">{{ summary.approvals_count || 0 }}</span>
+        <span class="summary-item__label">待审批</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-item__value">{{ summary.borrowed_count || 0 }}</span>
+        <span class="summary-item__label">借阅中</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-item__value">{{ summary.spare_alerts_count || 0 }}</span>
+        <span class="summary-item__label">备件预警</span>
+      </div>
+      <div class="summary-item">
+        <span class="summary-item__value">{{ summary.device_changes_count || 0 }}</span>
+        <span class="summary-item__label">待变更</span>
+      </div>
+    </div>
 
     <!-- 校准 / 维护到期 -->
     <el-row :gutter="16">
@@ -58,11 +48,11 @@
         <el-card style="margin-bottom:16px;">
           <template #header><strong>校准到期提醒</strong></template>
           <el-table :data="reminders.calibration" stripe size="small" empty-text="暂无校准到期提醒">
-            <el-table-column prop="device_code" label="设备编码" width="120" />
-            <el-table-column prop="device_name" label="设备名称" min-width="140" />
-            <el-table-column prop="title" label="来源" width="130" />
-            <el-table-column prop="due_date" label="到期日" width="110" />
-            <el-table-column label="状态" width="100">
+            <el-table-column prop="device_code" label="设备编码" width="100" />
+            <el-table-column prop="device_name" label="设备名称" min-width="104" show-overflow-tooltip />
+            <el-table-column prop="title" label="来源" width="96" show-overflow-tooltip />
+            <el-table-column prop="due_date" label="到期日" width="94" />
+            <el-table-column label="状态" width="82">
               <template #default="{ row }">
                 <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
               </template>
@@ -75,11 +65,11 @@
         <el-card style="margin-bottom:16px;">
           <template #header><strong>维护到期提醒（7 日内）</strong></template>
           <el-table :data="reminders.maintenance" stripe size="small" empty-text="暂无维护到期提醒">
-            <el-table-column prop="device_code" label="设备编码" width="120" />
-            <el-table-column prop="device_name" label="设备名称" min-width="130" />
-            <el-table-column prop="maintenance_type" label="类型" width="110" />
-            <el-table-column prop="due_date" label="到期日" width="110" />
-            <el-table-column label="状态" width="100">
+            <el-table-column prop="device_code" label="设备编码" width="100" />
+            <el-table-column prop="device_name" label="设备名称" min-width="104" show-overflow-tooltip />
+            <el-table-column prop="maintenance_type" label="类型" width="92" show-overflow-tooltip />
+            <el-table-column prop="due_date" label="到期日" width="94" />
+            <el-table-column label="状态" width="82">
               <template #default="{ row }">
                 <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
               </template>
@@ -108,9 +98,9 @@
         <el-card style="margin-bottom:16px;">
           <template #header><strong>借阅中</strong></template>
           <el-table :data="reminders.borrowed" stripe size="small" empty-text="无借阅中文档">
-            <el-table-column prop="doc_name" label="文档" min-width="140" show-overflow-tooltip />
-            <el-table-column prop="borrower" label="借阅人" width="100" />
-            <el-table-column prop="expected_return_date" label="应还日" width="110" />
+            <el-table-column prop="doc_name" label="文档" min-width="112" show-overflow-tooltip />
+            <el-table-column prop="borrower" label="借阅人" width="84" show-overflow-tooltip />
+            <el-table-column prop="expected_return_date" label="应还日" width="92" />
           </el-table>
           <div style="margin-top:8px;text-align:right;">
             <el-button link type="primary" @click="$router.push('/borrowing')">查看借阅 →</el-button>
@@ -185,8 +175,53 @@ export default {
 </script>
 
 <style scoped>
-.page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
-.summary-card { text-align:center; }
-.summary-value { font-size:24px; font-weight:600; color:#303133; }
-.summary-label { font-size:12px; color:#909399; margin-top:4px; }
+/* 概览面板：六项合成一块，用细线分隔，比六个独立白块规整 */
+.summary-panel {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border-right: 1px solid #F4F5F7;
+}
+
+.summary-item:last-child { border-right: none; }
+
+.summary-item__value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.8px;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-item__label {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+@media (max-width: 1200px) {
+  .summary-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .summary-item:nth-child(3n) { border-right: none; }
+  .summary-item:nth-child(-n+3) { border-bottom: 1px solid #F4F5F7; }
+}
+
+@media (max-width: 768px) {
+  .summary-panel { margin-bottom: 12px; }
+  .summary-item { padding: 12px 14px; }
+  .summary-item__value { font-size: 20px; }
+  .summary-item__label { font-size: 11.5px; }
+}
 </style>

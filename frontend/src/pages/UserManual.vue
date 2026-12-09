@@ -47,16 +47,8 @@ export default {
 </script>
 
 <style scoped>
-.page-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
-
 /* 手册正文：窄屏下表格/代码块横向滚动，图片不溢出 */
 @media (max-width: 768px) {
-  .page-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    margin-bottom: 12px;
-  }
   .manual-body { font-size: 14px; line-height: 1.7; word-break: break-word; }
   .manual-body :deep(table) {
     display: block;

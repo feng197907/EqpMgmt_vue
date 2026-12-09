@@ -21,14 +21,14 @@
       <div class="filter-bar-left">
         <el-input
           v-model="filters.q"
-          placeholder="搜索文档名称..."
+          class="filter-search"
+          placeholder="搜索文档名称"
           clearable
-          style="width: 240px;"
           :prefix-icon="Search"
           @keyup.enter="applyFilters"
           @clear="applyFilters"
         />
-        <el-select v-model="filters.type" placeholder="文档类型" clearable style="width:140px;" @change="applyFilters">
+        <el-select v-model="filters.type" class="filter-select" placeholder="文档类型" clearable @change="applyFilters">
           <el-option label="手册" value="manual" />
           <el-option label="校准记录" value="calibration" />
           <el-option label="证书" value="certificate" />
@@ -47,10 +47,19 @@
       <el-table
         :data="docs"
         v-loading="loading"
-        empty-text="暂无文档"
         header-cell-class-name="table-header-cell"
         row-class-name="table-row"
       >
+        <template #empty>
+          <div class="table-empty">
+            <div class="table-empty__icon">
+              <el-icon><Document /></el-icon>
+            </div>
+            <p class="table-empty__title">文档库还是空的</p>
+            <p class="table-empty__desc">上传手册、校准记录或证书，提交后按审批流程流转</p>
+            <el-button type="primary" @click="$router.push('/documents/upload')">上传文档</el-button>
+          </div>
+        </template>
         <el-table-column prop="id" label="ID" width="72" align="center">
           <template #default="{ row }">
             <span class="row-id">#{{ row.id }}</span>
@@ -140,7 +149,7 @@
 
 <script>
 import { ref, onMounted } from 'vue'
-import { Upload, Check, Search, Refresh } from '@element-plus/icons-vue'
+import { Upload, Check, Search, Refresh, Document } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listDocuments, downloadDocument, submitDocument, deleteDocument,
@@ -149,7 +158,7 @@ import {
 
 export default {
   name: 'DocumentsPage',
-  components: { Upload, Check, Search, Refresh },
+  components: { Upload, Check, Search, Refresh, Document },
   setup() {
     const docs = ref([])
     const loading = ref(false)
@@ -255,17 +264,6 @@ export default {
 </script>
 
 <style scoped>
-.filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #fff;
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin-bottom: 16px;
-  gap: 12px;
-}
 .filter-bar-left {
   display: flex;
   align-items: center;

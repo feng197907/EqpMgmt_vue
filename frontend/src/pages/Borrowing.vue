@@ -1,10 +1,15 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 style="margin:0;">借阅管理</h2>
-      <el-button type="primary" @click="openBorrow">
-        <el-icon><Plus /></el-icon> 借阅文档
-      </el-button>
+      <div class="page-header-left">
+        <h1 class="page-title">借阅管理</h1>
+        <p class="page-subtitle">文档借出与归还记录</p>
+      </div>
+      <div class="page-header-right">
+        <el-button type="primary" @click="openBorrow">
+          <el-icon><Plus /></el-icon> 借阅文档
+        </el-button>
+      </div>
     </div>
 
     <el-tabs v-model="activeTab" @tab-change="load">

@@ -1,14 +1,19 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 style="margin:0;">电子签名</h2>
-      <el-button type="primary" @click="dialogVisible = true">
-        创建签名
-      </el-button>
+      <div class="page-header-left">
+        <h1 class="page-title">电子签名</h1>
+        <p class="page-subtitle">符合 21 CFR Part 11 的签名与记录锁定</p>
+      </div>
+      <div class="page-header-right">
+        <el-button type="primary" @click="dialogVisible = true">
+          创建签名
+        </el-button>
+      </div>
     </div>
 
     <!-- Filter -->
-    <el-card style="margin-bottom:16px;">
+    <el-card class="form-card">
       <el-form :inline="true">
         <el-form-item label="记录类型">
           <el-select v-model="filters.record_type" placeholder="全部" clearable style="width:180px;">

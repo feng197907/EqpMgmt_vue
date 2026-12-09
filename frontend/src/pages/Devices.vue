@@ -18,20 +18,20 @@
       <div class="filter-bar-left">
         <el-input
           v-model="filters.keyword"
-          placeholder="搜索设备编码或名称..."
+          class="filter-search"
+          placeholder="搜索设备编码或名称"
           clearable
-          style="width: 260px;"
           :prefix-icon="Search"
           @keyup.enter="load"
           @clear="load"
         />
-        <el-switch
+        <el-checkbox
           v-model="filters.showInactive"
+          class="filter-check"
           @change="load"
-          inactive-text="仅活跃"
-          active-text="含停用"
-          style="margin-left:4px;"
-        />
+        >
+          包含已停用设备
+        </el-checkbox>
       </div>
       <div class="filter-bar-right">
         <el-button @click="load" :loading="loading">
@@ -45,7 +45,6 @@
       <el-table
         :data="devices"
         v-loading="loading"
-        empty-text="暂无设备数据"
         row-class-name="table-row"
         style="width: 100%;"
         header-cell-class-name="table-header-cell"
@@ -101,6 +100,16 @@
             </div>
           </template>
         </el-table-column>
+        <template #empty>
+          <div class="table-empty">
+            <div class="table-empty__icon">
+              <el-icon><Monitor /></el-icon>
+            </div>
+            <p class="table-empty__title">还没有录入任何设备</p>
+            <p class="table-empty__desc">新增第一台设备后，这里会显示台账、状态与校准到期信息</p>
+            <el-button type="primary" @click="openCreate">新增设备</el-button>
+          </div>
+        </template>
       </el-table>
     </el-card>
 
@@ -182,14 +191,14 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
-import { Plus, Search, Refresh, Edit, Delete } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, Monitor } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listDevices, createDevice, updateDevice, deleteDevice } from '../api/devices'
 import { createDeviceChange } from '../api/device_changes'
 
 export default {
   name: 'DevicesPage',
-  components: { Plus, Search, Refresh, Edit, Delete },
+  components: { Plus, Search, Refresh, Edit, Delete, Monitor },
   setup() {
     const devices = ref([])
     const loading = ref(false)
@@ -374,17 +383,6 @@ export default {
 .devices-page {}
 
 /* 筛选栏 */
-.filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #fff;
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin-bottom: 16px;
-  gap: 12px;
-}
 
 .filter-bar-left {
   display: flex;

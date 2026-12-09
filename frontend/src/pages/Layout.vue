@@ -11,16 +11,19 @@
     >
       <!-- Logo 区域 -->
       <div class="sidebar-logo">
-        <div class="sidebar-logo-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <rect x="2" y="2" width="9" height="9" rx="1.5" fill="#60a5fa"/>
-            <rect x="13" y="2" width="9" height="9" rx="1.5" fill="#60a5fa" opacity="0.6"/>
-            <rect x="2" y="13" width="9" height="9" rx="1.5" fill="#60a5fa" opacity="0.6"/>
-            <rect x="13" y="13" width="9" height="9" rx="1.5" fill="#60a5fa" opacity="0.3"/>
+        <div class="sidebar-logo-mark">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect width="6.4" height="6.4" rx="1.6" fill="currentColor" />
+            <rect x="9.6" width="6.4" height="6.4" rx="1.6" fill="currentColor" opacity="0.55" />
+            <rect y="9.6" width="6.4" height="6.4" rx="1.6" fill="currentColor" opacity="0.55" />
+            <rect x="9.6" y="9.6" width="6.4" height="6.4" rx="1.6" fill="currentColor" opacity="0.25" />
           </svg>
         </div>
         <transition name="fade">
-          <span v-if="!collapsed || isMobile" class="sidebar-logo-text">DMS 设备管理</span>
+          <div v-if="!collapsed || isMobile" class="sidebar-logo-text">
+            <span class="sidebar-logo-name">DMS</span>
+            <span class="sidebar-logo-desc">设备管理系统</span>
+          </div>
         </transition>
         <el-icon v-if="!isMobile" class="sidebar-collapse-btn" @click="toggleCollapse">
           <Fold v-if="!collapsed" />
@@ -165,18 +168,23 @@
           </button>
           <el-breadcrumb v-if="!isMobile" separator="/">
             <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
-            <el-breadcrumb-item v-if="currentPage">{{ currentPage }}</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="currentPage && currentPage !== '仪表盘'">{{ currentPage }}</el-breadcrumb-item>
           </el-breadcrumb>
-          <span v-else class="header-page-name">{{ currentPage || 'DMS 设备管理' }}</span>
+          <span v-else class="header-page-name">DMS 设备管理</span>
         </div>
 
         <!-- 右侧操作区 -->
         <div class="header-right">
-          <el-tooltip content="全局搜索" placement="bottom">
-            <el-icon class="header-action-btn" @click="$router.push('/search')">
-              <Search />
-            </el-icon>
-          </el-tooltip>
+          <button
+            v-if="!isMobile"
+            type="button"
+            class="header-search"
+            @click="$router.push('/search')"
+          >
+            <el-icon><Search /></el-icon>
+            <span class="header-search-hint">搜索设备、文档</span>
+            <kbd>⌘K</kbd>
+          </button>
 
           <!-- admin 密码重置提醒铃铛 -->
           <el-tooltip
@@ -188,6 +196,12 @@
               <el-icon class="header-action-btn header-bell"><Bell /></el-icon>
               <span class="header-bell-badge">{{ pendingResetCount > 9 ? '9+' : pendingResetCount }}</span>
             </div>
+          </el-tooltip>
+
+          <el-tooltip v-else content="搜索" placement="bottom">
+            <el-icon v-if="isMobile" class="header-action-btn" @click="$router.push('/search')">
+              <Search />
+            </el-icon>
           </el-tooltip>
 
           <div class="header-divider"></div>
@@ -269,7 +283,7 @@ export default {
       if (!e.matches) mobileOpen.value = false
     }
 
-    const sidebarWidth = computed(() => collapsed.value ? '60px' : '220px')
+    const sidebarWidth = computed(() => collapsed.value ? '64px' : '240px')
 
     const isAdmin = computed(() => user.value?.role === 'admin')
     // 电子签名菜单：与后端 require_role 保持一致
@@ -415,105 +429,126 @@ export default {
 
 /* Logo */
 .sidebar-logo {
-  height: 56px;
+  height: var(--header-height);
   display: flex;
   align-items: center;
-  padding: 0 14px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--sidebar-border);
-  gap: 10px;
+  gap: 11px;
   flex-shrink: 0;
 }
 
-.sidebar-logo-icon {
+.sidebar-logo-mark {
   width: 32px;
   height: 32px;
-  background: rgba(26, 86, 219, 0.15);
-  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  color: #F2F4F7;
 }
 
 .sidebar-logo-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-logo-name {
   font-size: 14px;
   font-weight: 700;
-  color: #e2e8f0;
-  letter-spacing: 0.3px;
+  color: #fff;
+  letter-spacing: 0.6px;
+  line-height: 1.2;
   white-space: nowrap;
-  flex: 1;
+}
+
+.sidebar-logo-desc {
+  font-size: 10.5px;
+  color: rgba(152, 162, 179, 0.9);
+  line-height: 1.3;
+  white-space: nowrap;
+  letter-spacing: 0.2px;
 }
 
 .sidebar-collapse-btn {
-  color: #64748b;
+  color: rgba(152, 162, 179, 0.75);
   cursor: pointer;
-  font-size: 18px;
+  font-size: 17px;
   flex-shrink: 0;
   transition: color 0.15s;
 }
-.sidebar-collapse-btn:hover { color: #94a3b8; }
+.sidebar-collapse-btn:hover { color: #E4E7EC; }
 
 /* 导航 */
 .sidebar-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 0;
+  padding: 10px 0 12px;
 }
 
 .nav-section-label {
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
-  color: #475569;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  padding: 6px 22px 4px;
-  margin-top: 4px;
+  color: rgba(152, 162, 179, 0.62);
+  letter-spacing: 1.2px;
+  padding: 10px 18px 6px;
+  margin-top: 2px;
 }
 
 /* 菜单全局色 */
 :deep(.sidebar-menu) {
   background: transparent !important;
   border-right: none !important;
-  padding: 0 10px;
+  padding: 0 12px;
 }
 
 :deep(.sidebar-menu .el-menu-item) {
-  border-radius: 6px !important;
+  border-radius: 8px !important;
   margin: 1px 0 !important;
   height: 38px !important;
   line-height: 38px !important;
   font-size: 13.5px !important;
   font-weight: 500 !important;
   color: var(--sidebar-text) !important;
-  transition: all 0.15s ease !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
   position: relative;
 }
 
 :deep(.sidebar-menu .el-menu-item:hover) {
-  background: rgba(148, 163, 184, 0.08) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
   color: var(--sidebar-text-hover) !important;
 }
 
 :deep(.sidebar-menu .el-menu-item.is-active) {
-  background: rgba(26, 86, 219, 0.15) !important;
-  color: #60a5fa !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
 }
 
 :deep(.sidebar-menu .el-menu-item.is-active::before) {
   content: '';
   position: absolute;
-  left: 0;
+  left: -12px;
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
-  height: 18px;
-  background: #1a56db;
-  border-radius: 0 2px 2px 0;
+  height: 20px;
+  background: var(--sidebar-active-indicator);
+  border-radius: 0 3px 3px 0;
 }
 
 :deep(.sidebar-menu .el-menu-item .el-icon) {
-  font-size: 15px !important;
+  font-size: 16px !important;
   color: inherit !important;
+  margin-right: 10px !important;
 }
 
 :deep(.el-menu--collapse .sidebar-menu .el-menu-item) {
@@ -551,11 +586,12 @@ export default {
 .sidebar-user-avatar {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
-  background: rgba(26, 86, 219, 0.3);
-  color: #93c5fd;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #E4E7EC;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -570,7 +606,7 @@ export default {
 .sidebar-user-name {
   font-size: 13px;
   font-weight: 600;
-  color: #e2e8f0;
+  color: #F2F4F7;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -578,18 +614,18 @@ export default {
 
 .sidebar-user-role {
   font-size: 11px;
-  color: #64748b;
+  color: rgba(152, 162, 179, 0.8);
   margin-top: 1px;
 }
 
 .sidebar-logout-btn {
-  color: #64748b;
+  color: rgba(152, 162, 179, 0.7);
   cursor: pointer;
   font-size: 16px;
   flex-shrink: 0;
   transition: color 0.15s;
 }
-.sidebar-logout-btn:hover { color: #f87171; }
+.sidebar-logout-btn:hover { color: #F97066; }
 
 /* ── 主容器 ───────────────────────────────────── */
 .main-container {
@@ -601,37 +637,80 @@ export default {
 
 /* ── 顶栏 ─────────────────────────────────────── */
 .app-header {
-  height: 56px !important;
+  height: var(--header-height) !important;
   background: #fff;
-  border-bottom: 1px solid var(--el-border-color);
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
+  padding: 0 24px;
   flex-shrink: 0;
+  gap: 16px;
 }
 
-.header-left {}
+.header-left { min-width: 0; }
 
-:deep(.el-breadcrumb__separator) { color: #cbd5e1; }
+:deep(.el-breadcrumb__separator) { color: var(--gray-300) !important; }
 :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
-  color: var(--el-text-color-primary);
-  font-weight: 500;
+  color: var(--gray-800) !important;
+  font-weight: 600;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* 顶栏搜索触发器：给顶栏一个真实功能，而不是三个孤零零的图标 */
+.header-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px 0 11px;
+  border: 1px solid var(--gray-200);
+  background: var(--gray-50);
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--gray-500);
+  font-family: inherit;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.header-search:hover {
+  background: #fff;
+  border-color: var(--gray-300);
+}
+
+.header-search .el-icon { font-size: 15px; }
+
+.header-search-hint {
+  font-size: 13px;
+  color: var(--gray-400);
+  white-space: nowrap;
+}
+
+.header-search kbd {
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--gray-400);
+  background: #fff;
+  border: 1px solid var(--gray-200);
+  border-radius: 5px;
+  padding: 3px 5px;
+  margin-left: 12px;
 }
 
 .header-action-btn {
   font-size: 18px;
-  color: var(--el-text-color-secondary);
+  color: var(--gray-500);
   cursor: pointer;
   transition: color 0.15s;
 }
-.header-action-btn:hover { color: var(--el-color-primary); }
+.header-action-btn:hover { color: var(--brand-500); }
 
 /* 顶栏铃铛 */
 .header-bell-wrap {
@@ -642,33 +721,26 @@ export default {
 }
 
 .header-bell {
-  font-size: 20px;
-  color: #f59e0b !important;
-  animation: bell-shake 2s infinite;
+  font-size: 19px;
+  color: var(--gray-500) !important;
 }
+
+.header-bell-wrap:hover .header-bell { color: var(--brand-500) !important; }
 
 .header-bell-badge {
   position: absolute;
-  top: -6px;
-  right: -8px;
-  background: #ef4444;
+  top: -4px;
+  right: -7px;
+  background: var(--red-500);
   color: #fff;
   font-size: 10px;
-  font-weight: 700;
-  border-radius: 10px;
+  font-weight: 600;
+  border-radius: 999px;
   padding: 1px 5px;
   line-height: 14px;
   min-width: 16px;
   text-align: center;
-  box-shadow: 0 1px 3px rgba(239, 68, 68, 0.4);
-}
-
-@keyframes bell-shake {
-  0%, 90%, 100% { transform: rotate(0); }
-  92% { transform: rotate(-12deg); }
-  94% { transform: rotate(12deg); }
-  96% { transform: rotate(-8deg); }
-  98% { transform: rotate(8deg); }
+  border: 1.5px solid #fff;
 }
 
 .header-divider {
@@ -683,17 +755,17 @@ export default {
   gap: 8px;
   text-decoration: none;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: 9px;
   transition: background 0.15s;
 }
-.header-user:hover { background: var(--el-fill-color); }
+.header-user:hover { background: var(--gray-50); }
 
 .header-user-avatar {
   width: 30px;
   height: 30px;
-  border-radius: 7px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  border-radius: 8px;
+  background: linear-gradient(135deg, #EEF3FF 0%, #DCE6FE 100%);
+  color: var(--brand-600);
   font-size: 13px;
   font-weight: 700;
   display: flex;
@@ -704,21 +776,23 @@ export default {
 .header-user-name {
   font-size: 13px;
   font-weight: 500;
-  color: var(--el-text-color-primary);
+  color: var(--text-strong);
 }
 
 .header-role-tag {
-  background: var(--el-fill-color-light) !important;
-  color: var(--el-text-color-secondary) !important;
+  background: var(--gray-100) !important;
+  color: var(--gray-600) !important;
   border: none !important;
   font-size: 11px !important;
   padding: 0 6px !important;
+  height: 20px !important;
+  line-height: 20px !important;
 }
 
 /* ── 内容区 ───────────────────────────────────── */
 .app-main {
-  padding: 20px !important;
-  background: var(--content-bg);
+  padding: var(--page-padding) !important;
+  background: var(--surface-page);
   flex: 1;
   overflow-y: auto;
 }

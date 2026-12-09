@@ -1,14 +1,13 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 style="margin:0;">备件管理</h2>
-      <div>
-        <el-button type="info" plain @click="openStats" style="margin-right:8px;">
-          成本统计
-        </el-button>
-        <el-button type="success" plain @click="exportParts" style="margin-right:8px;">
-          导出 Excel
-        </el-button>
+      <div class="page-header-left">
+        <h1 class="page-title">备件管理</h1>
+        <p class="page-subtitle">备件库存、入库领用与成本核算</p>
+      </div>
+      <div class="page-header-right">
+        <el-button @click="openStats">成本统计</el-button>
+        <el-button @click="exportParts">导出 Excel</el-button>
         <el-button type="primary" @click="openCreate">
           <el-icon><Plus /></el-icon> 新增备件
         </el-button>
@@ -16,7 +15,7 @@
     </div>
 
     <!-- Filter -->
-    <el-card style="margin-bottom:16px;">
+    <el-card class="form-card">
       <el-form :inline="true">
         <el-form-item label="关键字">
           <el-input v-model="filters.search" placeholder="名称/编码/规格/品牌" clearable style="width:200px;" @keyup.enter="load" />
@@ -42,7 +41,17 @@
 
     <!-- Table -->
     <el-card>
-      <el-table :data="parts" stripe v-loading="loading" empty-text="暂无备件">
+      <el-table :data="parts" stripe v-loading="loading">
+        <template #empty>
+          <div class="table-empty">
+            <div class="table-empty__icon">
+              <el-icon><Box /></el-icon>
+            </div>
+            <p class="table-empty__title">备件台账尚未建立</p>
+            <p class="table-empty__desc">录入常用备件与安全库存，低于阈值时自动预警</p>
+            <el-button type="primary" @click="openCreate">新增备件</el-button>
+          </div>
+        </template>
         <el-table-column prop="code" label="编码" width="160" />
         <el-table-column prop="name" label="名称" min-width="180" />
         <el-table-column label="分类" width="100">
@@ -234,7 +243,7 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
-import { Plus } from '@element-plus/icons-vue'
+import { Plus, Box } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listSpareParts, createSparePart, updateSparePart, deleteSparePart,
@@ -251,7 +260,7 @@ const categories = [
 ]
 
 export default {
-  components: { Plus },
+  components: { Plus, Box },
   setup() {
     const parts = ref([])
     const loading = ref(false)

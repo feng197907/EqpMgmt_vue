@@ -1,14 +1,16 @@
 <template>
   <div>
     <div class="page-header">
-      <div>
-        <h2 style="margin:0;">维护管理</h2>
-        <p style="margin:4px 0 0;color:#666;">设备：{{ deviceLabel }}</p>
+      <div class="page-header-left">
+        <h1 class="page-title">维护管理</h1>
+        <p class="page-subtitle">当前设备：{{ deviceLabel }}</p>
       </div>
-      <div>
-        <el-button type="info" plain @click="openHistory" style="margin-right:8px;">维护历史</el-button>
+      <div class="page-header-right">
+        <el-button @click="openHistory">维护历史</el-button>
         <el-dropdown @command="handleExport">
-          <el-button type="success" plain>导出 Excel<el-icon style="margin-left:4px;"><ArrowDown /></el-icon></el-button>
+          <el-button>
+            导出 Excel<el-icon style="margin-left:4px;"><ArrowDown /></el-icon>
+          </el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="plans">维护计划</el-dropdown-item>
@@ -25,13 +27,23 @@
       <template #header><strong>创建维护计划</strong></template>
       <el-form :inline="true">
         <el-form-item label="维护类型">
-          <el-input v-model="form.maintenance_type" placeholder="如 preventive" />
+          <el-select v-model="form.maintenance_type" placeholder="选择类型" style="width:150px">
+            <el-option label="预防性维护" value="preventive" />
+            <el-option label="故障维修" value="corrective" />
+            <el-option label="定期检查" value="inspection" />
+          </el-select>
         </el-form-item>
         <el-form-item label="周期(天)">
-          <el-input-number v-model="form.interval_days" :min="1" :max="365" />
+          <el-input-number v-model="form.interval_days" :min="1" :max="365" controls-position="right" style="width:130px" />
         </el-form-item>
         <el-form-item label="下次到期">
-          <el-input v-model="form.next_due_date" placeholder="YYYY-MM-DD" />
+          <el-date-picker
+            v-model="form.next_due_date"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择日期"
+            style="width:160px"
+          />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="savingPlan" @click="createPlan">
@@ -44,14 +56,12 @@
     <!-- 维护计划列表 -->
     <el-card style="margin-bottom:16px;">
       <template #header>
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong>维护计划</strong>
-          <el-button size="small" @click="loadAll">刷新</el-button>
-        </div>
+        <strong>维护计划</strong>
+        <el-button size="small" @click="loadAll">刷新</el-button>
       </template>
       <el-table :data="plans" stripe empty-text="暂无维护计划">
-        <el-table-column prop="id" label="ID" width="70" />
-        <el-table-column prop="maintenance_type" label="类型">
+        <el-table-column prop="id" label="ID" width="64" />
+        <el-table-column prop="maintenance_type" label="类型" min-width="140">
           <template #default="{ row }">{{ maintTypeLabel(row.maintenance_type) }}</template>
         </el-table-column>
         <el-table-column prop="interval_days" label="周期(天)" width="100" />
@@ -83,7 +93,7 @@
       </template>
       <el-form :inline="true">
         <el-form-item label="维护内容">
-          <el-input v-model="recordForm.content" placeholder="维护内容" />
+          <el-input v-model="recordForm.content" placeholder="维护内容" style="width: 260px;" />
         </el-form-item>
         <el-form-item label="结果">
           <el-select v-model="recordForm.result" style="width:160px;">
@@ -93,10 +103,10 @@
           </el-select>
         </el-form-item>
         <el-form-item label="备件">
-          <el-input v-model="recordForm.parts_used" placeholder="可选" />
+          <el-input v-model="recordForm.parts_used" placeholder="可选" style="width: 180px;" />
         </el-form-item>
         <el-form-item>
-          <el-button type="success" :loading="savingRecord" @click="createRecord">
+          <el-button type="primary" :loading="savingRecord" @click="createRecord">
             提交记录
           </el-button>
         </el-form-item>

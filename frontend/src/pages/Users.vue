@@ -1,5 +1,12 @@
 <template>
   <div class="users-page">
+    <div class="page-header">
+      <div class="page-header-left">
+        <h1 class="page-title">用户与权限</h1>
+        <p class="page-subtitle">账号管理、角色分配与密码重置申请</p>
+      </div>
+    </div>
+
     <!-- ── 标签切换 ──────────────────────────────── -->
     <el-tabs v-model="activeTab" class="users-tabs">
       <!-- ① 用户管理 -->
@@ -12,7 +19,6 @@
         </template>
 
         <div class="panel-header">
-          <h2 class="panel-title">用户管理</h2>
           <el-button type="primary" @click="openCreate">
             <el-icon><Plus /></el-icon> 新增用户
           </el-button>
@@ -53,7 +59,6 @@
         </template>
 
         <div class="panel-header">
-          <h2 class="panel-title">密码重置申请</h2>
           <div class="panel-header-actions">
             <el-radio-group v-model="resetFilter" size="small" @change="loadResets">
               <el-radio-button value="">全部</el-radio-button>
@@ -293,15 +298,8 @@ export default {
       return map[role] || role
     }
 
-    const roleTag = (role) => {
-      const map = {
-        admin: 'danger',
-        equipment_engineer: 'primary',
-        quality_engineer: 'success',
-        reviewer: 'warning',
-      }
-      return map[role] || 'info'
-    }
+    // 角色名本身已说明身份，不需要四种颜色；只把管理员单独标出来
+    const roleTag = (role) => (role === 'admin' ? 'primary' : 'info')
 
     const resetForm = () => {
       form.username = ''
@@ -518,9 +516,10 @@ export default {
 /* ── 面板头 ─────────────────────── */
 .panel-header {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .panel-title {
@@ -681,7 +680,7 @@ export default {
 .reset-password-text {
   font-size: 20px;
   font-weight: 700;
-  color: #1a56db;
+  color: var(--brand-500);
   letter-spacing: 2px;
   font-family: 'Courier New', monospace;
 }

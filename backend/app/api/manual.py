@@ -43,19 +43,34 @@ def _render_manual() -> str:
     styled = f"""
     <div class="dms-manual">
       <style>
-        .dms-manual {{ max-width: 900px; margin: 0 auto; padding: 24px;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-          line-height: 1.7; color: #303133; }}
-        .dms-manual h1 {{ font-size: 26px; border-bottom: 2px solid #409eff; padding-bottom: 8px; }}
-        .dms-manual h2 {{ font-size: 21px; margin-top: 28px; border-left: 4px solid #409eff; padding-left: 10px; }}
-        .dms-manual h3 {{ font-size: 17px; margin-top: 20px; }}
-        .dms-manual table {{ border-collapse: collapse; width: 100%; margin: 12px 0; }}
-        .dms-manual th, .dms-manual td {{ border: 1px solid #dcdfe6; padding: 8px 12px; text-align: left; }}
-        .dms-manual th {{ background: #f5f7fa; }}
-        .dms-manual code {{ background: #f5f7fa; padding: 2px 6px; border-radius: 4px; }}
-        .dms-manual pre {{ background: #282c34; color: #abb2bf; padding: 16px; border-radius: 6px; overflow-x: auto; }}
-        .dms-manual blockquote {{ border-left: 4px solid #e6a23c; background: #fdf6ec;
-          margin: 12px 0; padding: 10px 16px; }}
+        /* 与前端设计系统（theme.css）保持同一套色板，避免手册页像另一个系统 */
+        .dms-manual {{ max-width: 860px; margin: 0 auto; padding: 8px 4px 24px;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+          line-height: 1.75; color: #344054; font-size: 14px; }}
+        .dms-manual h1 {{ font-size: 24px; font-weight: 700; letter-spacing: -0.4px;
+          color: #101828; margin: 0 0 20px; padding-bottom: 16px;
+          border-bottom: 1px solid #EAECF0; }}
+        .dms-manual h2 {{ font-size: 18px; font-weight: 600; color: #101828;
+          margin: 32px 0 12px; padding-left: 12px; border-left: 3px solid #2D5BE3; line-height: 1.4; }}
+        .dms-manual h3 {{ font-size: 15px; font-weight: 600; color: #1D2939; margin: 22px 0 8px; }}
+        .dms-manual p {{ margin: 10px 0; }}
+        .dms-manual a {{ color: #2D5BE3; text-decoration: none; }}
+        .dms-manual a:hover {{ text-decoration: underline; }}
+        .dms-manual ul, .dms-manual ol {{ padding-left: 22px; margin: 10px 0; }}
+        .dms-manual li {{ margin: 4px 0; }}
+        .dms-manual table {{ border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 13px; }}
+        .dms-manual th, .dms-manual td {{ border: 1px solid #EAECF0; padding: 9px 12px; text-align: left; }}
+        .dms-manual th {{ background: #FAFBFC; color: #475467; font-weight: 600; }}
+        .dms-manual code {{ background: #F2F4F7; color: #344054; padding: 2px 6px;
+          border-radius: 5px; font-size: 12.5px; }}
+        .dms-manual pre {{ background: #0E1526; color: #E4E7EC; padding: 16px 18px;
+          border-radius: 10px; overflow-x: auto; }}
+        .dms-manual pre code {{ background: transparent; color: inherit; padding: 0; }}
+        .dms-manual blockquote {{ border-left: 3px solid #DC6803; background: #FBF0E4;
+          color: #7A3E00; margin: 14px 0; padding: 10px 16px; border-radius: 0 8px 8px 0; }}
+        .dms-manual blockquote p {{ margin: 4px 0; }}
+        .dms-manual hr {{ border: none; border-top: 1px solid #EAECF0; margin: 24px 0; }}
+        .dms-manual img {{ max-width: 100%; height: auto; border-radius: 8px; }}
       </style>
       {html}
     </div>

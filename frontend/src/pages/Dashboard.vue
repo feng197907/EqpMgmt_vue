@@ -4,106 +4,102 @@
     <div class="page-header">
       <div class="page-header-left">
         <h1 class="page-title">仪表盘</h1>
-        <p class="page-subtitle">欢迎回来，{{ username }} — 这是系统今日概况</p>
+        <p class="page-subtitle">欢迎回来，<strong>{{ username }}</strong> · 以下是系统今日概况</p>
       </div>
       <div class="page-header-right">
-        <span class="dashboard-time">{{ currentTime }}</span>
+        <span class="dashboard-time">
+          <el-icon><Clock /></el-icon>
+          {{ currentTime }}
+        </span>
       </div>
     </div>
 
-    <!-- 统计指标卡片 -->
-    <el-row :gutter="16" class="metric-row">
-      <el-col :xs="12" :sm="12" :lg="6">
-        <div class="metric-card metric-card--blue" @click="$router.push('/devices')" style="cursor:pointer;">
-          <div class="metric-value">{{ deviceCount }}</div>
-          <div class="metric-label">活跃设备</div>
-          <div class="metric-icon">
-            <el-icon><Monitor /></el-icon>
+    <!-- 统计指标 -->
+    <div class="stat-grid">
+      <div
+        v-for="s in statCards"
+        :key="s.key"
+        class="stat-card"
+        :class="[`stat-card--${s.tone}`, { 'is-zero': !s.value }]"
+        role="button"
+        tabindex="0"
+        @click="$router.push(s.path)"
+        @keydown.enter="$router.push(s.path)"
+      >
+        <div class="stat-card__head">
+          <span class="stat-card__label">{{ s.label }}</span>
+          <div class="stat-card__icon">
+            <el-icon><component :is="s.icon" /></el-icon>
           </div>
         </div>
-      </el-col>
-      <el-col :xs="12" :sm="12" :lg="6">
-        <div class="metric-card metric-card--teal" @click="$router.push('/documents')" style="cursor:pointer;">
-          <div class="metric-value">{{ docCount }}</div>
-          <div class="metric-label">文档总数</div>
-          <div class="metric-icon">
-            <el-icon><Document /></el-icon>
-          </div>
+        <div class="stat-card__value">{{ s.value }}</div>
+        <div class="stat-card__foot">
+          <span>{{ s.foot }}</span>
+          <el-icon><ArrowRight /></el-icon>
         </div>
-      </el-col>
-      <el-col :xs="12" :sm="12" :lg="6">
-        <div class="metric-card metric-card--amber" @click="$router.push('/approvals')" style="cursor:pointer;">
-          <div class="metric-value">{{ pendingCount }}</div>
-          <div class="metric-label">待审批任务</div>
-          <div class="metric-icon">
-            <el-icon><Check /></el-icon>
-          </div>
-        </div>
-      </el-col>
-      <el-col :xs="12" :sm="12" :lg="6">
-        <div class="metric-card metric-card--red" @click="$router.push('/spare-parts')" style="cursor:pointer;">
-          <div class="metric-value">{{ lowStockCount }}</div>
-          <div class="metric-label">库存预警</div>
-          <div class="metric-icon">
-            <el-icon><Box /></el-icon>
-          </div>
-        </div>
-      </el-col>
-    </el-row>
+      </div>
+    </div>
 
-    <!-- 快捷导航 + 近期活动 -->
-    <el-row :gutter="16" style="margin-top:16px;">
-      <!-- 快捷导航 -->
-      <el-col :xs="24" :lg="14">
-        <el-card>
-          <template #header>
-            <span class="card-title">快捷导航</span>
-          </template>
-          <div class="quick-nav-grid">
-            <div
-              v-for="nav in navItems"
-              :key="nav.path"
-              class="quick-nav-item"
-              @click="$router.push(nav.path)"
-            >
-              <div class="nav-icon-wrap" :class="`nav-icon-wrap--${nav.color}`">
-                <el-icon class="nav-icon"><component :is="nav.icon" /></el-icon>
-              </div>
-              <span class="nav-label">{{ nav.label }}</span>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
+    <!-- 快捷操作 + 系统状态 -->
+    <div class="dash-grid">
+      <section class="panel">
+        <header class="panel__head">
+          <h2 class="panel__title">快捷操作</h2>
+          <span class="panel__hint">常用功能入口</span>
+        </header>
+        <div class="action-grid">
+          <button
+            v-for="a in quickActions"
+            :key="a.path"
+            type="button"
+            class="action-item"
+            @click="$router.push(a.path)"
+          >
+            <span class="action-item__icon" :class="`action-item__icon--${a.tone}`">
+              <el-icon><component :is="a.icon" /></el-icon>
+            </span>
+            <span class="action-item__text">
+              <span class="action-item__title">{{ a.label }}</span>
+              <span class="action-item__desc">{{ a.desc }}</span>
+            </span>
+            <el-icon class="action-item__arrow"><ArrowRight /></el-icon>
+          </button>
+        </div>
+      </section>
 
-      <!-- 系统状态 -->
-      <el-col :xs="24" :lg="10">
-        <el-card>
-          <template #header>
-            <span class="card-title">系统模块状态</span>
-          </template>
-          <div class="status-list">
-            <div class="status-item" v-for="s in systemStatus" :key="s.name">
-              <div class="status-item-left">
-                <div class="status-dot" :class="`status-dot--${s.level}`"></div>
-                <span class="status-name">{{ s.name }}</span>
-              </div>
-              <div class="status-item-right">
-                <span class="status-value" :class="`status-value--${s.level}`">{{ s.label }}</span>
-              </div>
-            </div>
+      <section class="panel">
+        <header class="panel__head">
+          <h2 class="panel__title">系统状态</h2>
+          <span class="panel__hint">实时</span>
+        </header>
+
+        <div class="status-list">
+          <div v-for="s in systemStatus" :key="s.name" class="status-row">
+            <span class="status-row__name">{{ s.name }}</span>
+            <span class="status-badge" :class="`status-badge--${s.level}`">{{ s.label }}</span>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+        </div>
+
+        <div class="status-meta">
+          <div class="status-meta__row">
+            <span>系统版本</span>
+            <b>v2.0</b>
+          </div>
+          <div class="status-meta__row">
+            <span>当前账号</span>
+            <b>{{ username }}<template v-if="role"> · {{ role }}</template></b>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
 <script>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   Monitor, Document, Check, Box, Tools, Reading,
-  User, Search, List, Setting, Upload
+  User, List, Upload, Clock, ArrowRight
 } from '@element-plus/icons-vue'
 import { listDevices } from '../api/devices'
 import { listDocuments } from '../api/documents'
@@ -111,76 +107,94 @@ import api from '../api/auth'
 
 export default {
   name: 'DashboardPage',
-  components: { Monitor, Document, Check, Box, Tools, Reading, User, Search, List, Setting, Upload },
+  components: {
+    Monitor, Document, Check, Box, Tools, Reading,
+    User, List, Upload, Clock, ArrowRight
+  },
   setup() {
     const deviceCount = ref(0)
     const docCount = ref(0)
     const pendingCount = ref(0)
     const lowStockCount = ref(0)
     const username = ref('用户')
+    const role = ref('')
     const currentTime = ref('')
     let timer = null
 
     const updateTime = () => {
       const now = new Date()
       currentTime.value = now.toLocaleString('zh-CN', {
-        year: 'numeric', month: '2-digit', day: '2-digit',
+        month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit',
       })
     }
     updateTime()
     timer = setInterval(updateTime, 30000)
 
-    const navItems = [
-      { path: '/devices', label: '设备管理', icon: Monitor, color: 'blue' },
-      { path: '/documents', label: '文档管理', icon: Document, color: 'teal' },
-      { path: '/documents/upload', label: '上传文档', icon: Upload, color: 'indigo' },
-      { path: '/approvals', label: '审批任务', icon: Check, color: 'amber' },
-      { path: '/maintenance', label: '维护管理', icon: Tools, color: 'slate' },
-      { path: '/spare-parts', label: '备件管理', icon: Box, color: 'red' },
-      { path: '/borrowing', label: '借阅管理', icon: Reading, color: 'teal' },
-      { path: '/users', label: '用户管理', icon: User, color: 'blue' },
-      { path: '/search', label: '全局搜索', icon: Search, color: 'slate' },
-      { path: '/audit-logs', label: '审计日志', icon: List, color: 'indigo' },
+    const statCards = computed(() => [
+      {
+        key: 'devices', label: '活跃设备', value: deviceCount.value,
+        icon: Monitor, tone: 'blue', path: '/devices', foot: '设备台账',
+      },
+      {
+        key: 'docs', label: '文档总数', value: docCount.value,
+        icon: Document, tone: 'teal', path: '/documents', foot: '文档库',
+      },
+      {
+        key: 'approvals', label: '待审批', value: pendingCount.value,
+        icon: Check, tone: 'amber', path: '/approvals', foot: '待办任务',
+      },
+      {
+        key: 'stock', label: '库存预警', value: lowStockCount.value,
+        icon: Box, tone: 'red', path: '/spare-parts', foot: '低于安全库存',
+      },
+    ])
+
+    const quickActions = [
+      { path: '/devices', label: '设备管理', desc: '登记与查询资产', icon: Monitor, tone: 'blue' },
+      { path: '/documents/upload', label: '上传文档', desc: '提交待审文件', icon: Upload, tone: 'violet' },
+      { path: '/approvals', label: '审批任务', desc: '处理待办事项', icon: Check, tone: 'amber' },
+      { path: '/maintenance', label: '维护管理', desc: '保养与校准计划', icon: Tools, tone: 'teal' },
+      { path: '/spare-parts', label: '备件管理', desc: '入库与领用', icon: Box, tone: 'red' },
+      { path: '/borrowing', label: '借阅管理', desc: '借出与归还', icon: Reading, tone: 'teal' },
+      { path: '/users', label: '用户管理', desc: '账号与角色权限', icon: User, tone: 'blue' },
+      { path: '/audit-logs', label: '审计日志', desc: '操作留痕追溯', icon: List, tone: 'violet' },
     ]
 
     const systemStatus = ref([
-      { name: '设备管理模块', level: 'active', label: '正常运行' },
-      { name: '文档审批流程', level: 'active', label: '正常运行' },
-      { name: '备件库存监控', level: 'active', label: '正常运行' },
-      { name: '数据备份服务', level: 'active', label: '正常运行' },
+      { name: '设备管理模块', level: 'active', label: '正常' },
+      { name: '文档审批流程', level: 'active', label: '正常' },
+      { name: '备件库存监控', level: 'active', label: '正常' },
+      { name: '数据备份服务', level: 'active', label: '正常' },
     ])
 
     onMounted(async () => {
-      // 获取用户信息
       try {
         const res = await api.get('/api/v1/auth/me')
         username.value = res.data?.username || '用户'
+        role.value = res.data?.role || ''
       } catch (e) { /* ignore */ }
 
-      // 设备数
       try {
         const devices = await listDevices()
         deviceCount.value = devices.length
       } catch (e) { /* ignore */ }
 
-      // 文档数
       try {
         const docs = await listDocuments()
         docCount.value = docs.length
       } catch (e) { /* ignore */ }
 
-      // 待审批
       try {
         const approvals = await api.get('/api/v1/approvals/')
         pendingCount.value = (approvals.data || []).length
       } catch (e) { /* ignore */ }
 
-      // 库存预警（简单模拟）
       try {
         const parts = await api.get('/api/v1/spare-parts/')
-        const low = (parts.data || []).filter(p => (p.quantity || 0) < (p.min_quantity || 5))
-        lowStockCount.value = low.length
+        lowStockCount.value = (parts.data || []).filter(
+          p => (p.quantity || 0) < (p.min_quantity || 5)
+        ).length
       } catch (e) { /* ignore */ }
     })
 
@@ -190,137 +204,253 @@ export default {
 
     return {
       deviceCount, docCount, pendingCount, lowStockCount,
-      username, currentTime, navItems, systemStatus
+      username, role, currentTime, statCards, quickActions, systemStatus,
     }
   },
 }
 </script>
 
 <style scoped>
-.dashboard {}
-
 .dashboard-time {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color);
-  padding: 5px 12px;
-  border-radius: 20px;
-  border: 1px solid var(--el-border-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
+.dashboard-time .el-icon { font-size: 14px; color: var(--gray-400); }
 
-.metric-row .el-col { margin-bottom: 0; }
-
-.card-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+/* 零值态：没有数据时不占用语义色，整页更安静 */
+.stat-card.is-zero::before { background: var(--gray-300); }
+.stat-card.is-zero .stat-card__icon {
+  background: var(--gray-100);
+  color: var(--gray-400);
 }
+.stat-card.is-zero .stat-card__value { color: var(--gray-400); }
 
-/* 快捷导航 */
-.quick-nav-grid {
+/* ── 统计卡栅格 ──────────────────────────────── */
+.stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.quick-nav-item {
+/* ── 面板 ─────────────────────────────────────── */
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+  align-items: stretch;
+}
+
+.panel {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 14px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--el-border-color);
-  cursor: pointer;
-  transition: all 0.2s ease;
-  background: #fff;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  letter-spacing: -0.1px;
+}
+
+.panel__hint {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* ── 快捷操作 ─────────────────────────────────── */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  padding: 12px;
 }
 
-.quick-nav-item:hover {
-  border-color: transparent;
-  box-shadow: 0 4px 12px rgba(26, 86, 219, 0.12);
-  transform: translateY(-2px);
+.action-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: background 0.16s ease, border-color 0.16s ease;
+  min-width: 0;
 }
 
-.nav-icon-wrap {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+.action-item:hover {
+  background: var(--gray-25);
+  border-color: var(--border-subtle);
+}
+
+.action-item:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 1px;
+}
+
+.action-item__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
-  transition: all 0.2s;
+  font-size: 17px;
+  flex-shrink: 0;
 }
 
-.nav-icon-wrap--blue   { background: #dbeafe; color: #1d4ed8; }
-.nav-icon-wrap--teal   { background: #ccfbf1; color: #0f766e; }
-.nav-icon-wrap--amber  { background: #fef3c7; color: #b45309; }
-.nav-icon-wrap--red    { background: #fee2e2; color: #b91c1c; }
-.nav-icon-wrap--slate  { background: #f1f5f9; color: #475569; }
-.nav-icon-wrap--indigo { background: #e0e7ff; color: #4338ca; }
+.action-item__icon {
+  background: var(--gray-100);
+  color: var(--gray-600);
+  transition: background 0.16s ease, color 0.16s ease;
+}
 
-.quick-nav-item:hover .nav-icon-wrap--blue   { background: #1d4ed8; color: #fff; }
-.quick-nav-item:hover .nav-icon-wrap--teal   { background: #0f766e; color: #fff; }
-.quick-nav-item:hover .nav-icon-wrap--amber  { background: #b45309; color: #fff; }
-.quick-nav-item:hover .nav-icon-wrap--red    { background: #b91c1c; color: #fff; }
-.quick-nav-item:hover .nav-icon-wrap--slate  { background: #475569; color: #fff; }
-.quick-nav-item:hover .nav-icon-wrap--indigo { background: #4338ca; color: #fff; }
+.action-item:hover .action-item__icon--blue   { background: var(--brand-50);  color: var(--brand-500); }
+.action-item:hover .action-item__icon--teal   { background: var(--green-50);  color: var(--green-500); }
+.action-item:hover .action-item__icon--amber  { background: var(--amber-50);  color: var(--amber-500); }
+.action-item:hover .action-item__icon--red    { background: var(--red-50);    color: var(--red-500); }
+.action-item:hover .action-item__icon--violet { background: var(--violet-50); color: var(--violet-500); }
 
-.nav-label {
+.action-item__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.action-item__title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-strong);
+  line-height: 1.35;
+}
+
+.action-item__desc {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--el-text-color-regular);
-  text-align: center;
-  line-height: 1.2;
+  color: var(--text-muted);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* 状态列表 */
+.action-item__arrow {
+  font-size: 13px;
+  color: var(--gray-300);
+  flex-shrink: 0;
+  opacity: 0;
+  transform: translateX(-3px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.action-item:hover .action-item__arrow {
+  opacity: 1;
+  transform: translateX(0);
+  color: var(--gray-400);
+}
+
+/* ── 系统状态 ─────────────────────────────────── */
+.status-row .status-badge {
+  background: transparent;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
 .status-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  padding: 6px 12px;
+  flex: 1 1 auto;
 }
 
-.status-item {
+.status-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--el-fill-color-lighter);
-  transition: background 0.15s;
+  gap: 12px;
+  padding: 11px 8px;
+  border-bottom: 1px solid #F4F5F7;
 }
 
-.status-item:hover { background: var(--el-fill-color-light); }
+.status-row:last-child { border-bottom: none; }
 
-.status-item-left {
+.status-row__name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-body);
+}
+
+.status-meta {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border-subtle);
+  background: #FCFCFD;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
 }
 
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-.status-dot--active  { background: #059669; box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2); }
-.status-dot--warning { background: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.2); }
-.status-dot--error   { background: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2); }
-
-.status-name {
-  font-size: 13px;
-  color: var(--el-text-color-regular);
-  font-weight: 500;
-}
-
-.status-value {
+.status-meta__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   font-size: 12px;
-  font-weight: 500;
+  color: var(--text-muted);
 }
-.status-value--active  { color: #059669; }
-.status-value--warning { color: #d97706; }
-.status-value--error   { color: #dc2626; }
+
+.status-meta__row b {
+  font-weight: 600;
+  color: var(--gray-700);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 响应式 ───────────────────────────────────── */
+@media (max-width: 1200px) {
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 768px) {
+  /* 时间不必独占一行，和标题挤在一处更紧凑 */
+  .page-header .page-header-right { width: auto; }
+  .dashboard-time { font-size: 12px; }
+  .stat-grid { gap: 10px; }
+  .dash-grid { gap: 12px; margin-top: 12px; }
+  .panel__head { padding: 13px 14px 11px; }
+  .action-grid { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 2px; }
+  .action-item { padding: 10px; }
+  .action-item__arrow { display: none; }
+  .status-list { padding: 4px 8px; }
+  .status-row { padding: 10px 6px; }
+  .status-meta { padding: 12px 14px 14px; }
+}
 </style>

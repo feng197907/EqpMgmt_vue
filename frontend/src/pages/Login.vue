@@ -1,31 +1,41 @@
 <template>
   <div class="login-shell">
-    <!-- 左侧装饰区 -->
+    <!-- 左侧品牌区 -->
     <div class="login-brand">
       <div class="login-brand-inner">
-        <div class="login-brand-logo">
-          <svg width="40" height="40" viewBox="0 0 24 24" fill="none">
-            <rect x="2" y="2" width="9" height="9" rx="1.5" fill="#60a5fa"/>
-            <rect x="13" y="2" width="9" height="9" rx="1.5" fill="#60a5fa" opacity="0.6"/>
-            <rect x="2" y="13" width="9" height="9" rx="1.5" fill="#60a5fa" opacity="0.6"/>
-            <rect x="13" y="13" width="9" height="9" rx="1.5" fill="#60a5fa" opacity="0.3"/>
-          </svg>
+        <div class="brand-top">
+          <div class="brand-mark">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect width="6.4" height="6.4" rx="1.6" fill="currentColor" />
+              <rect x="9.6" width="6.4" height="6.4" rx="1.6" fill="currentColor" opacity="0.55" />
+              <rect y="9.6" width="6.4" height="6.4" rx="1.6" fill="currentColor" opacity="0.55" />
+              <rect x="9.6" y="9.6" width="6.4" height="6.4" rx="1.6" fill="currentColor" opacity="0.25" />
+            </svg>
+          </div>
+          <span class="brand-top-name">DMS</span>
+          <span class="brand-top-divider"></span>
+          <span class="brand-top-sub">设备文档管理系统</span>
         </div>
-        <h1 class="login-brand-name">设备管理系统</h1>
-        <p class="login-brand-desc">Device Management System</p>
 
-        <div class="login-features">
-          <div class="login-feature-item" v-for="f in features" :key="f.text">
-            <div class="login-feature-dot"></div>
-            <span>{{ f.text }}</span>
+        <div class="brand-main">
+          <p class="brand-eyebrow">Equipment Lifecycle</p>
+          <h1 class="brand-title">设备全生命周期<br />在一个系统里完成</h1>
+          <p class="brand-desc">
+            从入库验收、文档审批到校准提醒与电子签名，
+            每一步操作都可追溯、可审计。
+          </p>
+        </div>
+
+        <div class="brand-facts">
+          <div class="brand-fact" v-for="f in features" :key="f.label">
+            <span class="brand-fact-label">{{ f.label }}</span>
+            <span class="brand-fact-text">{{ f.text }}</span>
           </div>
         </div>
-
-        <!-- 装饰格栅 -->
-        <div class="login-brand-grid" aria-hidden="true">
-          <div v-for="i in 64" :key="i" class="grid-dot"></div>
-        </div>
       </div>
+
+      <!-- 背景：网格 + 光晕 -->
+      <div class="brand-decor" aria-hidden="true"></div>
     </div>
 
     <!-- 右侧登录区 -->
@@ -112,7 +122,7 @@
       <!-- 未提交状态 -->
       <div v-if="!forgotSubmitted" class="forgot-dialog-body">
         <div class="forgot-dialog-icon">
-          <el-icon size="36" color="#1a56db"><Lock /></el-icon>
+          <el-icon size="36" color="#2D5BE3"><Lock /></el-icon>
         </div>
         <p class="forgot-dialog-tip">
           请输入您的登录用户名，系统将通知管理员为您重置密码。<br/>
@@ -209,10 +219,10 @@ export default {
     }
 
     const features = [
-      { text: '设备全生命周期管理' },
-      { text: '文档智能审批流程' },
-      { text: '备件库存实时预警' },
-      { text: '完整操作审计追踪' },
+      { label: '设备台账', text: '一机一档，状态可查' },
+      { label: '文档审批', text: '版本受控，流转留痕' },
+      { label: '校准提醒', text: '到期预警，责任到人' },
+      { label: '电子签名', text: '符合 21 CFR Part 11' },
     ]
 
     const onSubmit = async () => {
@@ -290,174 +300,222 @@ export default {
 .login-shell {
   min-height: 100vh;
   display: flex;
-  background: #f1f5f9;
+  background: #fff;
 }
 
-/* ── 左侧品牌区 ──────────────────── */
+/* ── 左侧品牌区 ───────────────────── */
 .login-brand {
-  flex: 1;
-  background: #0f172a;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
   position: relative;
   overflow: hidden;
-  min-height: 100vh;
+  background: #0B1120;
+  display: flex;
+  align-items: stretch;
+  padding: 64px;
 }
 
-/* 移动端规则统一放在样式末尾，见文件最后 —— 媒体查询不提升优先级，
-   写在这里会被后面的 .login-form-area{width:480px} 覆盖。 */
+/* 网格底纹 + 右上光晕：构成"控制台"的秩序感 */
+.brand-decor {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 70% at 32% 42%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 70% at 32% 42%, #000 35%, transparent 100%);
+}
 
+/* 光晕单独一张层：不能挂在 .brand-decor 上，mask 会把伪元素一起裁掉 */
+.login-brand::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -190px;
+  right: -160px;
+  width: 680px;
+  height: 680px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(45, 91, 227, 0.32) 0%, rgba(45, 91, 227, 0) 68%);
+  pointer-events: none;
+}
 
 .login-brand-inner {
   position: relative;
   z-index: 2;
-  padding: 40px;
-  max-width: 420px;
-}
-
-.login-brand-logo {
-  width: 64px;
-  height: 64px;
-  background: rgba(26, 86, 219, 0.2);
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 24px;
-  border: 1px solid rgba(96, 165, 250, 0.2);
-}
-
-.login-brand-name {
-  font-size: 28px;
-  font-weight: 700;
-  color: #f1f5f9;
-  margin: 0 0 6px;
-  letter-spacing: -0.5px;
-}
-
-.login-brand-desc {
-  font-size: 14px;
-  color: #475569;
-  margin: 0 0 40px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-
-.login-features {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 40px;
 }
 
-.login-feature-item {
+/* 顶部标识 */
+.brand-top {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 14px;
-  color: #94a3b8;
 }
 
-.login-feature-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #1a56db;
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
   flex-shrink: 0;
 }
 
-/* 装饰格栅 */
-.login-brand-grid {
-  position: absolute;
-  right: -10px;
-  bottom: -10px;
-  width: 200px;
-  height: 200px;
+.brand-top-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 1.2px;
+}
+
+.brand-top-divider {
+  width: 1px;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.brand-top-sub {
+  font-size: 12.5px;
+  color: rgba(152, 162, 179, 0.9);
+}
+
+/* 主标语 */
+.brand-main { display: flex; flex-direction: column; }
+
+.brand-eyebrow {
+  margin: 0 0 18px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: #6C8CEB;
+}
+
+.brand-title {
+  margin: 0 0 20px;
+  font-size: 38px;
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: -1.2px;
+  color: #F8FAFC;
+}
+
+.brand-desc {
+  margin: 0;
+  max-width: 400px;
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: rgba(152, 162, 179, 0.95);
+}
+
+/* 能力清单：2×2 细线网格 */
+.brand-facts {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 8px;
-  z-index: 1;
-  opacity: 0.15;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  overflow: hidden;
 }
 
-.grid-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: #60a5fa;
+.brand-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 18px 20px;
+  background: #0B1120;
 }
 
-/* 左侧大圆圈装饰 */
-.login-brand::before {
-  content: '';
-  position: absolute;
-  top: -150px;
-  right: -150px;
-  width: 500px;
-  height: 500px;
-  border-radius: 50%;
-  border: 1px solid rgba(26, 86, 219, 0.2);
-}
-.login-brand::after {
-  content: '';
-  position: absolute;
-  bottom: -100px;
-  left: -100px;
-  width: 400px;
-  height: 400px;
-  border-radius: 50%;
-  border: 1px solid rgba(26, 86, 219, 0.1);
+.brand-fact-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: rgba(152, 162, 179, 0.68);
 }
 
-/* ── 右侧表单区 ──────────────────── */
+.brand-fact-text {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #E4E7EC;
+  line-height: 1.4;
+}
+
+/* ── 右侧表单区 ───────────────────── */
 .login-form-area {
-  width: 480px;
+  width: 520px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px;
+  padding: 48px 56px;
   background: #fff;
 }
 
 .login-form-card {
   width: 100%;
-  max-width: 360px;
+  max-width: 364px;
 }
 
 .login-form-header {
-  margin-bottom: 32px;
+  margin-bottom: 28px;
 }
 
 .login-form-header h2 {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
-  color: #0f172a;
-  margin: 0 0 6px;
-  letter-spacing: -0.5px;
+  color: var(--gray-900);
+  margin: 0 0 8px;
+  letter-spacing: -0.6px;
 }
 
 .login-form-header p {
-  font-size: 14px;
-  color: #64748b;
+  font-size: 13.5px;
+  color: var(--gray-500);
   margin: 0;
 }
 
 .login-field {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .login-label {
   display: block;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #374151;
-  margin-bottom: 6px;
+  color: var(--gray-700);
+  margin-bottom: 7px;
 }
 
 :deep(.el-input__wrapper) {
-  border-radius: 8px !important;
-  padding: 0 12px !important;
+  border-radius: 10px !important;
+  padding: 0 13px !important;
+  box-shadow: 0 0 0 1px var(--gray-300) inset !important;
+  transition: box-shadow 0.15s ease;
+}
+
+:deep(.el-input__wrapper:hover) {
+  box-shadow: 0 0 0 1px var(--gray-400) inset !important;
+}
+
+:deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--brand-500) inset, 0 0 0 3px rgba(45, 91, 227, 0.14) !important;
+}
+
+:deep(.el-input--large .el-input__wrapper) {
+  min-height: 46px;
 }
 
 :deep(.el-input--large .el-input__inner) {
@@ -466,19 +524,25 @@ export default {
 
 .login-submit-btn {
   width: 100%;
-  height: 44px;
-  border-radius: 8px !important;
+  height: 46px;
+  border-radius: 10px !important;
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: 2px;
-  background: #1a56db !important;
-  border-color: #1a56db !important;
-  margin-top: 8px;
+  letter-spacing: 0.5px;
+  margin-top: 10px;
+  box-shadow: 0 1px 2px rgba(45, 91, 227, 0.2), 0 4px 12px rgba(45, 91, 227, 0.18) !important;
 }
 
 .login-submit-btn:hover {
-  background: #1445b5 !important;
-  border-color: #1445b5 !important;
+  box-shadow: 0 2px 4px rgba(45, 91, 227, 0.24), 0 6px 16px rgba(45, 91, 227, 0.22) !important;
+}
+
+/* 中等屏：收一收字号与留白 */
+@media (max-width: 1024px) {
+  .login-brand { padding: 40px; }
+  .brand-title { font-size: 30px; letter-spacing: -0.8px; }
+  .login-brand-inner { gap: 40px; }
+  .login-form-area { width: 440px; padding: 40px; }
 }
 
 /* 忘记密码链接 */
@@ -496,7 +560,7 @@ export default {
 }
 
 .forgot-link:hover {
-  color: #1a56db !important;
+  color: var(--brand-500) !important;
 }
 
 .forgot-icon {
@@ -566,7 +630,7 @@ export default {
   display: inline-block;
   margin-top: 6px;
   font-size: 16px;
-  color: #1a56db;
+  color: var(--brand-500);
   background: #eff6ff;
   border-radius: 6px;
   padding: 2px 12px;
