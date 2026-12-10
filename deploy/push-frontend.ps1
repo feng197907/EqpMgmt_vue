@@ -80,17 +80,21 @@ if ($DryRun) {
   return
 }
 
-# ── 4. 上传（执行体 + 安装包，一次 scp） ─────────────────
+# ── 4. 上传（执行体进 deploy/，安装包放项目根） ──────────
 $sh = Join-Path $PSScriptRoot "deploy-frontend.sh"
 if (-not (Test-Path $sh)) { Fail "缺少 deploy/deploy-frontend.sh" }
 
 Step "上传到 ${remote}:${RemoteDir}"
-& scp $sh $pkg "${remote}:${RemoteDir}/"
-if ($LASTEXITCODE -ne 0) { Fail "scp 上传失败（检查网络、密码、目录权限）" }
+& scp $sh "${remote}:${RemoteDir}/deploy/"
+if ($LASTEXITCODE -ne 0) { Fail "scp 上传执行体失败（检查网络、密码、${RemoteDir}/deploy 是否存在）" }
+
+& scp $pkg "${remote}:${RemoteDir}/"
+if ($LASTEXITCODE -ne 0) { Fail "scp 上传安装包失败（检查网络、密码、目录权限）" }
 
 # ── 5. 服务器端替换 + 重建 + 校验 ────────────────────────
 Step "服务器端发布（替换 dist / 重建镜像 / 健康检查）"
-& ssh $remote "cd $RemoteDir && bash deploy-frontend.sh dist.tgz"
+# 兼容旧版本：早期脚本被放在项目根，这里顺手清掉，避免两份混淆
+& ssh $remote "cd $RemoteDir && rm -f deploy-frontend.sh && bash deploy/deploy-frontend.sh dms-dist.tgz"
 $exit = $LASTEXITCODE
 
 # ── 6. 本地清理 ─────────────────────────────────────────
