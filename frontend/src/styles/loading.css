@@ -89,11 +89,59 @@
   background-color: #fff;
 }
 
+/* ── 按钮内 loading：01 旋转圆环（迷你版） ──────────────── */
+/* Element 默认是细弧 svg + 整圈旋转，这里换成同款双色环的
+   单色版本：颜色继承按钮文字色，因此 primary / 默认 / link 都自适应 */
+.el-button .el-icon.is-loading {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  animation: none; /* 关掉组件自带的整圈旋转，改由伪元素承担 */
+}
+
+.el-button .el-icon.is-loading > svg {
+  display: none;
+}
+
+/* 轨道：同色 24% 透明度 */
+.el-button .el-icon.is-loading::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  opacity: 0.32;
+}
+
+/* 弧线：上 + 右两段，转速与 01 一致 */
+.el-button .el-icon.is-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  animation: dms-ring-spin 0.95s linear infinite;
+}
+
+/* 小尺寸按钮收一档，避免撑高 */
+.el-button--small .el-icon.is-loading {
+  width: 12px;
+  height: 12px;
+}
+
+.el-button--small .el-icon.is-loading::before,
+.el-button--small .el-icon.is-loading::after {
+  border-width: 1.5px;
+}
+
 /* ── 降级：系统开启「减少动效」时停止旋转，保留静止环 ── */
 @media (prefers-reduced-motion: reduce) {
   .dms-loader-ring,
   .dms-loader-conic,
-  .el-loading-spinner::before {
+  .el-loading-spinner::before,
+  .el-button .el-icon.is-loading::after {
     animation: none;
   }
   .dms-loader-ring { opacity: 0.85; }
