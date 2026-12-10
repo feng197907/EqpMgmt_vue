@@ -229,6 +229,33 @@ npm run dev
 
 ---
 
+## 部署与更新
+
+生产环境用 Docker Compose：`dms-backend`（FastAPI）+ `dms-frontend`（Nginx 托管构建产物并反代 `/api`），公网入口由宿主机 nginx `443` → `127.0.0.1:5000`。
+
+前端镜像里是 `COPY frontend/dist`，即**产物随镜像走**，所以更新前端 = 本地构建后上传产物、重建镜像。`/opt/eqpmgmt` 是部署目录、不是 git 仓库，`git pull` 不适用。
+
+一键脚本（本机 PowerShell，一条命令跑完整条链路）：
+
+```powershell
+.\deploy\push-frontend.ps1              # 构建 → 打包 → 上传 → 重建镜像 → 校验
+.\deploy\push-frontend.ps1 -SkipBuild   # 用现有 frontend/dist，不重新构建
+.\deploy\push-frontend.ps1 -DryRun      # 只构建 + 打包，不上传
+```
+
+默认目标 `root@101.201.48.64:/opt/eqpmgmt`，可用 `-HostName` / `-SshUser` / `-RemoteDir` 覆盖。
+
+服务器端执行体 `deploy/deploy-frontend.sh` 独立完成：解包并校验 `dist/index.html`（坏包直接拒绝，不动线上）、原子替换 `frontend/dist`、构建或启动失败自动回滚上一版、健康检查、比对容器内 `index.html` 的 hash 是否与本地一致。
+
+后端单独更新：
+
+```bash
+docker compose --env-file .env.docker build backend
+docker compose --env-file .env.docker up -d backend
+```
+
+---
+
 ## 项目结构
 
 ```
