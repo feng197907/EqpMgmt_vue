@@ -35,3 +35,5 @@ Thumbs.db
 _qa*
 _mcp_*.py
 _deploy_tmp/
+.tmp-shots/
+.tmp-be-test/

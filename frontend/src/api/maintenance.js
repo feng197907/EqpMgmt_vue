@@ -16,6 +16,12 @@ export async function createMaintenancePlan(deviceId, payload) {
   return res.data
 }
 
+// 软删除 = 停用：is_active 置 false，同类型可以重新建计划
+export async function deleteMaintenancePlan(deviceId, planId) {
+  const res = await api.delete(`${BASE(deviceId)}/plans/${planId}`)
+  return res.data
+}
+
 export async function createMaintenanceRecord(deviceId, planId, payload) {
   const res = await api.post(`${BASE(deviceId)}/plans/${planId}/records`, payload)
   return res.data

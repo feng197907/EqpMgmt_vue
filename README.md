@@ -195,6 +195,8 @@ cp .env.example .env
 start.bat
 ```
 
+双击项目根目录的 `start.bat` 也可以启动。脚本会在单独窗口运行前后端；默认数据库为项目根目录下的 `dms.db`，不会结束已占用端口的其他进程。使用期间请保持后端和前端窗口打开。
+
 **手动启动**：
 
 ```bash
@@ -247,7 +249,15 @@ npm run dev
 
 服务器端执行体 `deploy/deploy-frontend.sh` 独立完成：解包并校验 `dist/index.html`（坏包直接拒绝，不动线上）、原子替换 `frontend/dist`、构建或启动失败自动回滚上一版、健康检查、比对容器内 `index.html` 的 hash 是否与本地一致。
 
-后端单独更新：
+改了后端 Python 代码时，同一条命令加 `-Backend`，会连同 `backend/`、`alembic/` 源码一起同步并重建 `dms-backend`：
+
+```powershell
+.\deploy\push-frontend.ps1 -Backend     # 先后端后前端，后端失败则前端不发
+```
+
+`deploy/deploy-backend.sh` 负责服务器端那半段：坏包拒绝、源码目录交换（旧版留 `.prev`）、构建或启动失败自动还原、等健康检查 `healthy`、在容器内导入新代码验证确实生效。数据卷 `dms_data` / `dms_uploads` / `dms_logs` 不参与替换，数据库与已上传文件不受影响。
+
+只想单独重建后端镜像（源码已手动同步）：
 
 ```bash
 docker compose --env-file .env.docker build backend

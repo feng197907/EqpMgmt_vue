@@ -46,10 +46,40 @@ def calc_urgency(due_date: Optional[str]) -> str:
     return "success"
 
 
+MAINT_TYPE_LABELS = {
+    "preventive": "预防性维护",
+    "calibration": "校准",
+    "corrective": "故障维修",
+    "inspection": "定期检查",
+}
+
+
+def _type_label(maintenance_type: str) -> str:
+    return MAINT_TYPE_LABELS.get(maintenance_type, maintenance_type)
+
+
+def _active_plan_query(db: Session, device_id: int, maintenance_type: str):
+    """同设备、同类型、未停用且未关闭的计划才算「占用名额」。"""
+    return db.query(MaintenancePlan).filter(
+        MaintenancePlan.device_id == device_id,
+        MaintenancePlan.maintenance_type == maintenance_type,
+        MaintenancePlan.is_active == True,
+        MaintenancePlan.is_closed == False,
+    )
+
+
+def _duplicate_plan_error(plan: MaintenancePlan) -> ValueError:
+    due = plan.next_due_date or "未设置"
+    return ValueError(
+        f"该设备已有「{_type_label(plan.maintenance_type)}」计划"
+        f"（ID {plan.id}，下次到期 {due}），请修改该计划或先停用后再新建"
+    )
+
+
 def _device_or_raise(db: Session, device_id: int) -> Device:
     device = db.query(Device).filter(Device.id == device_id, Device.is_deleted == False).first()
     if not device:
-        raise ValueError("Device not found")
+        raise ValueError("设备不存在或已删除")
     return device
 
 
@@ -109,13 +139,9 @@ def create_plan(
 ) -> dict:
     """Create a maintenance plan for a device."""
     _device_or_raise(db, device_id)
-    existing = db.query(MaintenancePlan).filter(
-        MaintenancePlan.device_id == device_id,
-        MaintenancePlan.maintenance_type == maintenance_type,
-        MaintenancePlan.is_active == True,
-    ).first()
+    existing = _active_plan_query(db, device_id, maintenance_type).first()
     if existing:
-        raise ValueError("Active plan of this type already exists")
+        raise _duplicate_plan_error(existing)
 
     plan = MaintenancePlan(
         device_id=device_id,
@@ -153,14 +179,22 @@ def update_plan(
         MaintenancePlan.id == plan_id, MaintenancePlan.device_id == device_id,
     ).first()
     if not plan:
-        raise ValueError("Plan not found")
+        raise ValueError("维护计划不存在")
+
+    if plan.is_closed:
+        raise ValueError("该计划已关闭，不能再修改")
 
     before = {"interval_days": plan.interval_days, "next_due_date": plan.next_due_date}
-    if maintenance_type is not None:
+    if maintenance_type is not None and maintenance_type != plan.maintenance_type:
+        dup = _active_plan_query(db, device_id, maintenance_type).filter(
+            MaintenancePlan.id != plan.id,
+        ).first()
+        if dup:
+            raise _duplicate_plan_error(dup)
         plan.maintenance_type = maintenance_type
     if interval_days is not None:
         if interval_days < 1 or interval_days > 365:
-            raise ValueError("interval_days must be between 1 and 365")
+            raise ValueError("周期需在 1–365 天之间")
         plan.interval_days = interval_days
     if next_due_date is not None:
         plan.next_due_date = next_due_date
@@ -185,7 +219,9 @@ def delete_plan(db: Session, device_id: int, plan_id: int, *, current_user: User
         MaintenancePlan.id == plan_id, MaintenancePlan.device_id == device_id,
     ).first()
     if not plan:
-        raise ValueError("Plan not found")
+        raise ValueError("维护计划不存在")
+    if plan.is_closed:
+        raise ValueError("该计划已关闭，无需重复停用")
     plan.is_active = False
     plan.updated_at = datetime.utcnow()
     log_action(db, current_user.username, "delete_maintenance_plan", "maintenance_plan", plan.id,
@@ -207,17 +243,19 @@ def close_plan(
         MaintenancePlan.id == plan_id, MaintenancePlan.device_id == device_id,
     ).first()
     if not plan:
-        raise ValueError("Plan not found")
-    if not plan.is_active:
-        raise ValueError("Plan is already deleted")
+        raise ValueError("维护计划不存在")
     if plan.is_closed:
-        raise ValueError("Plan is already closed")
+        raise ValueError("该计划已关闭，无需重复关闭")
+    if not plan.is_active:
+        raise ValueError("该计划已停用，无法关闭")
     if not plan.next_due_date or calc_urgency(plan.next_due_date) == "success":
-        raise ValueError("Only overdue plans can be closed")
+        raise ValueError("只有已过了到期日的计划才能关闭")
     if not close_reason:
-        raise ValueError("close_reason is required")
+        raise ValueError("请填写关闭原因")
 
+    # 关闭后该计划不再占用「同类型唯一」的名额，否则补建新计划会被一直挡住
     plan.is_closed = True
+    plan.is_active = False
     plan.closed_at = datetime.utcnow()
     plan.closed_by = current_user.username
     plan.close_reason = close_reason
@@ -257,12 +295,15 @@ def create_record(
     plan = db.query(MaintenancePlan).filter(
         MaintenancePlan.id == plan_id,
         MaintenancePlan.device_id == device_id,
-        MaintenancePlan.is_active == True,
     ).first()
     if not plan:
-        raise ValueError("Plan not found")
+        raise ValueError("维护计划不存在")
+    if plan.is_closed:
+        raise ValueError("该计划已关闭，不能再登记维护记录")
+    if not plan.is_active:
+        raise ValueError("该计划已停用，请重新选择计划")
     if not content or not result:
-        raise ValueError("content and result are required")
+        raise ValueError("维护内容与结果都必须填写")
 
     performed_at = datetime.utcnow()
     next_due = calc_next_due_date(performed_at, plan.interval_days)

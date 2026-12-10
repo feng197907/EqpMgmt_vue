@@ -74,12 +74,15 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="210">
+        <el-table-column label="操作" width="252">
           <template #default="{ row }">
             <div class="plan-actions">
               <el-button size="small" @click="loadPlanRecords(row.id)">记录</el-button>
               <el-button size="small" type="primary" @click="fillRecordPlan(row.id)">
                 新建记录
+              </el-button>
+              <el-button size="small" type="danger" plain @click="stopPlan(row)">
+                停用
               </el-button>
             </div>
           </template>
@@ -215,13 +218,14 @@
 <script>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { listDevices } from '../api/devices'
 import api from '../api/auth'
 import {
   listMaintenancePlans,
   createMaintenancePlan,
+  deleteMaintenancePlan,
   createMaintenanceRecord,
   listMaintenanceRecords,
   createRepairRecord,
@@ -300,6 +304,23 @@ export default {
         ElMessage.warning('请选择设备')
         return
       }
+      if (!form.next_due_date) {
+        ElMessage.warning('请选择下次到期日期')
+        return
+      }
+      if (!form.interval_days || form.interval_days < 1 || form.interval_days > 365) {
+        ElMessage.warning('周期需在 1–365 天之间')
+        return
+      }
+      // 同一设备同一类型只允许有一条有效计划，提前拦下来免得跑一趟接口
+      const dup = plans.value.find((p) => p.maintenance_type === form.maintenance_type)
+      if (dup) {
+        ElMessage.warning(
+          `已有「${maintTypeLabel(dup.maintenance_type)}」计划（ID ${dup.id}，到期 ${dup.next_due_date}），` +
+          '请修改或先停用'
+        )
+        return
+      }
       savingPlan.value = true
       try {
         await createMaintenancePlan(deviceId.value, {
@@ -309,9 +330,30 @@ export default {
         await loadAll()
         ElMessage.success('维护计划已创建')
       } catch (e) {
-        ElMessage.error(e.response?.data?.detail || '创建失败')
+        const d = e.response?.data?.detail
+        ElMessage.error(typeof d === 'string' ? d : '创建失败，请检查填写内容')
       } finally {
         savingPlan.value = false
+      }
+    }
+
+    const stopPlan = async (row) => {
+      try {
+        await ElMessageBox.confirm(
+          `停用「${maintTypeLabel(row.maintenance_type)}」计划后不再参与到期提醒，` +
+          '同类型可以重新创建，已登记的历史记录会保留。',
+          '确认停用计划？',
+          { type: 'warning', confirmButtonText: '停用', cancelButtonText: '取消' },
+        )
+      } catch (e) {
+        return
+      }
+      try {
+        await deleteMaintenancePlan(deviceId.value, row.id)
+        await loadAll()
+        ElMessage.success('计划已停用，可重新创建同类型计划')
+      } catch (e) {
+        ElMessage.error(e.response?.data?.detail || '停用失败')
       }
     }
 
@@ -418,7 +460,7 @@ export default {
       savingPlan, savingRecord, savingRepair,
       historyVisible, historyLoading, historyRows, historyFilters, years,
       maintTypeLabel, urgencyLabel, urgencyTagType, resultLabel, formatTime,
-      createPlan, fillRecordPlan, loadPlanRecords, createRecord,
+      createPlan, stopPlan, fillRecordPlan, loadPlanRecords, createRecord,
       createRepair, loadAll, openHistory, loadHistory, handleExport,
     }
   },

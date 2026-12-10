@@ -19,6 +19,10 @@
   只构建 + 打包，不上传（检查产物是否正常）
 
 .EXAMPLE
+  .\deploy\push-frontend.ps1 -Backend
+  同时同步后端源码并重建 backend 容器（改了 Python 代码时用）
+
+.EXAMPLE
   .\deploy\push-frontend.ps1 -HostName 1.2.3.4 -SshUser root -RemoteDir /opt/eqpmgmt
 #>
 [CmdletBinding()]
@@ -27,6 +31,7 @@ param(
   [string]$SshUser = "root",
   [string]$RemoteDir = "/opt/eqpmgmt",
   [switch]$SkipBuild,
+  [switch]$Backend,
   [switch]$DryRun
 )
 
@@ -75,6 +80,17 @@ if ($LASTEXITCODE -ne 0) { Fail "tar 打包失败（exit $LASTEXITCODE）" }
 $sizeMB = [math]::Round((Get-Item $pkg).Length / 1MB, 1)
 Step "包大小：${sizeMB} MB"
 
+# 后端源码包（仅 -Backend 时）
+$srcPkg = Join-Path $env:TEMP "dms-backend-src.tgz"
+if ($Backend) {
+  if (Test-Path $srcPkg) { Remove-Item $srcPkg -Force }
+  Step "打包后端源码 → $srcPkg"
+  & tar -czf $srcPkg -C $root --exclude=__pycache__ --exclude=*.pyc backend alembic alembic.ini
+  if ($LASTEXITCODE -ne 0) { Fail "后端源码打包失败（exit $LASTEXITCODE）" }
+  $srcMB = [math]::Round((Get-Item $srcPkg).Length / 1MB, 1)
+  Step "源码包大小：${srcMB} MB"
+}
+
 if ($DryRun) {
   Step "DryRun 模式，跳过上传。包保留在：$pkg"
   return
@@ -82,23 +98,45 @@ if ($DryRun) {
 
 # ── 4. 上传（执行体进 deploy/，安装包放项目根） ──────────
 $sh = Join-Path $PSScriptRoot "deploy-frontend.sh"
+$shBackend = Join-Path $PSScriptRoot "deploy-backend.sh"
 if (-not (Test-Path $sh)) { Fail "缺少 deploy/deploy-frontend.sh" }
+if ($Backend -and -not (Test-Path $shBackend)) { Fail "缺少 deploy/deploy-backend.sh" }
 
 Step "上传到 ${remote}:${RemoteDir}"
 & scp $sh "${remote}:${RemoteDir}/deploy/"
 if ($LASTEXITCODE -ne 0) { Fail "scp 上传执行体失败（检查网络、密码、${RemoteDir}/deploy 是否存在）" }
 
+if ($Backend) {
+  & scp $shBackend "${remote}:${RemoteDir}/deploy/"
+  if ($LASTEXITCODE -ne 0) { Fail "scp 上传后端执行体失败" }
+  & scp $srcPkg "${remote}:${RemoteDir}/"
+  if ($LASTEXITCODE -ne 0) { Fail "scp 上传后端源码包失败" }
+}
+
 & scp $pkg "${remote}:${RemoteDir}/"
 if ($LASTEXITCODE -ne 0) { Fail "scp 上传安装包失败（检查网络、密码、目录权限）" }
 
 # ── 5. 服务器端替换 + 重建 + 校验 ────────────────────────
-Step "服务器端发布（替换 dist / 重建镜像 / 健康检查）"
+# 先换后端再换前端：后端构建失败时前端保持旧版，两者不会错配
+if ($Backend) {
+  Step "服务器端发布后端（同步源码 / 重建镜像 / 健康检查）"
+  & ssh $remote "cd $RemoteDir && bash deploy/deploy-backend.sh dms-backend-src.tgz"
+  $exitBackend = $LASTEXITCODE
+  if ($exitBackend -ne 0) {
+    if (Test-Path $pkg) { Remove-Item $pkg -Force -ErrorAction SilentlyContinue }
+    if (Test-Path $srcPkg) { Remove-Item $srcPkg -Force -ErrorAction SilentlyContinue }
+    Fail "后端发布失败（exit $exitBackend），前端未发布，线上仍是旧版本"
+  }
+}
+
+Step "服务器端发布前端（替换 dist / 重建镜像 / 健康检查）"
 # 兼容旧版本：早期脚本被放在项目根，这里顺手清掉，避免两份混淆
 & ssh $remote "cd $RemoteDir && rm -f deploy-frontend.sh && bash deploy/deploy-frontend.sh dms-dist.tgz"
 $exit = $LASTEXITCODE
 
 # ── 6. 本地清理 ─────────────────────────────────────────
 if (Test-Path $pkg) { Remove-Item $pkg -Force -ErrorAction SilentlyContinue }
+if (Test-Path $srcPkg) { Remove-Item $srcPkg -Force -ErrorAction SilentlyContinue }
 if ($exit -ne 0) { Fail "服务器端发布失败（exit $exit），请看上方输出（失败会自动回滚 dist）" }
 
 Write-Host ""
