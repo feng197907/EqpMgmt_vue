@@ -40,6 +40,12 @@
 
     <!-- 右侧登录区 -->
     <div class="login-form-area">
+      <!-- 提交中：01 旋转圆环遮罩 -->
+      <div v-if="loading" class="login-loading" role="status" aria-live="polite">
+        <span class="dms-loader-ring" style="--size: 46px;"></span>
+        <p>正在验证账号…</p>
+      </div>
+
       <div class="login-form-card">
         <div class="login-form-header">
           <h2>欢迎登录</h2>
@@ -462,11 +468,37 @@ export default {
   justify-content: center;
   padding: 48px 56px;
   background: #fff;
+  position: relative;
 }
 
 .login-form-card {
   width: 100%;
   max-width: 364px;
+}
+
+/* 提交遮罩：01 旋转圆环 + 提示语（覆盖整个右侧表单区，避免露出半截表单） */
+.login-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: #fff;
+}
+
+.login-loading p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gray-500);
+  letter-spacing: 0.2px;
+}
+
+/* 遮罩已给出加载反馈，按钮内默认 spinner 不再重复 */
+.login-submit-btn.is-loading :deep(.el-icon.is-loading) {
+  display: none;
 }
 
 .login-form-header {

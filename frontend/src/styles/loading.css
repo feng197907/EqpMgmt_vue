@@ -1,0 +1,102 @@
+/* =========================================================
+   DMS 加载态 —— 取自 showcase/loading-animations.html
+   01 旋转圆环  · 用于登录页提交
+   05 渐变锥形  · 用于表格 / 页面数据加载（覆盖 el-loading）
+   颜色取自品牌 token（brand-500 #2D5BE3 + 青 #22D3EE）
+   ========================================================= */
+
+/* ── 01. 旋转圆环 ─────────────────────────────────────── */
+.dms-loader-ring {
+  --size: 46px;
+  --stroke: 3px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  border: var(--stroke) solid rgba(45, 91, 227, 0.14);
+  border-top-color: var(--brand-500, #2D5BE3);
+  border-right-color: rgba(34, 211, 238, 0.9);
+  animation: dms-ring-spin 0.95s linear infinite;
+}
+
+@keyframes dms-ring-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── 05. 渐变锥形旋转器 ───────────────────────────────── */
+.dms-loader-conic {
+  --size: 38px;
+  --gap: 4px;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(45, 91, 227, 0) 0deg,
+    rgba(45, 91, 227, 0.85) 150deg,
+    #22D3EE 300deg,
+    rgba(34, 211, 238, 0) 360deg
+  );
+  /* 挖空成细环，不依赖底色 */
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--gap)), #000 calc(100% - var(--gap)));
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--gap)), #000 calc(100% - var(--gap)));
+  animation: dms-conic-spin 1s linear infinite;
+}
+
+@keyframes dms-conic-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Element Plus v-loading 统一为 05 渐变锥形 ─────────── */
+/* 隐藏默认的环形 SVG，用伪元素接管视觉 */
+.el-loading-spinner > .circular {
+  display: none;
+}
+
+.el-loading-spinner {
+  top: 50%;
+  margin-top: 0;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.el-loading-spinner::before {
+  content: '';
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(45, 91, 227, 0) 0deg,
+    rgba(45, 91, 227, 0.85) 150deg,
+    #22D3EE 300deg,
+    rgba(34, 211, 238, 0) 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+  animation: dms-conic-spin 1s linear infinite;
+}
+
+.el-loading-spinner .el-loading-text {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--gray-500, #667085);
+  letter-spacing: 0.2px;
+}
+
+.el-loading-mask {
+  background-color: #fff;
+}
+
+/* ── 降级：系统开启「减少动效」时停止旋转，保留静止环 ── */
+@media (prefers-reduced-motion: reduce) {
+  .dms-loader-ring,
+  .dms-loader-conic,
+  .el-loading-spinner::before {
+    animation: none;
+  }
+  .dms-loader-ring { opacity: 0.85; }
+  .dms-loader-conic,
+  .el-loading-spinner::before { opacity: 0.72; }
+}
