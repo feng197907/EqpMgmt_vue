@@ -19,12 +19,13 @@
         <span class="corner br"></span>
         <span class="scan-line"></span>
       </div>
+      <div class="scan-hint" aria-hidden="true">将条码放入框内 · 对准后稍停 1 秒</div>
       <div v-if="error" class="scan-error">{{ error }}</div>
     </div>
 
     <p class="scan-tip">
-      将设备上的二维码或条码对准取景框，识别成功会自动填入表单。
-      一维条码容量有限，建议只编码设备编码。
+      摄像头扫条形码时，请对准条纹并保持稳定约 1 秒；识别成功会自动填入表单。
+      一维码容量有限，建议只编码设备编号（如 CODE=HPLC-001），也可直接用下方输入框粘贴。
     </p>
 
     <div class="manual-row">
@@ -44,13 +45,28 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 // ZXing 体积较大，只在真正打开扫码窗时按需加载，不拖慢设备列表首屏
-let ReaderClass = null
+let reader = null
 const loadReader = async () => {
-  if (!ReaderClass) {
-    const mod = await import('@zxing/browser')
-    ReaderClass = mod.BrowserMultiFormatReader
-  }
-  return ReaderClass
+  if (reader) return reader
+  const { BrowserMultiFormatReader, BarcodeFormat } = await import('@zxing/browser')
+  reader = new BrowserMultiFormatReader(undefined, {
+    // 默认 500ms 才解一帧，手机一扫而过会漏掉清晰帧；120ms 灵敏度约为 4 倍
+    delayBetweenScanAttempts: 120,
+    delayBetweenScanSuccess: 800,
+  })
+  // 限定常用格式并让一维码优先，减少每帧无效尝试与误判
+  reader.possibleFormats = [
+    BarcodeFormat.CODE_128,
+    BarcodeFormat.CODE_39,
+    BarcodeFormat.EAN_13,
+    BarcodeFormat.EAN_8,
+    BarcodeFormat.UPC_A,
+    BarcodeFormat.UPC_E,
+    BarcodeFormat.ITF,
+    BarcodeFormat.CODABAR,
+    BarcodeFormat.QR_CODE,
+  ]
+  return reader
 }
 
 export default {
@@ -60,13 +76,13 @@ export default {
   },
   emits: ['update:modelValue', 'decode'],
   setup(props, { emit }) {
+    const warn = (msg) => console.warn('[BarcodeScanner]', msg)
     const videoEl = ref(null)
     const devices = ref([])
     const selectedDevice = ref('')
     const manualText = ref('')
     const error = ref('')
     let controls = null
-    let reader = null
 
     const clean = () => {
       if (controls) {
@@ -95,25 +111,46 @@ export default {
       await nextTick()
       if (!videoEl.value) return
       try {
-        const Reader = await loadReader()
-        reader = reader || new Reader()
-        controls = await reader.decodeFromVideoDevice(
-          selectedDevice.value || undefined,
-          videoEl.value,
-          (result) => {
-            if (!result) return
-            const text = result.getText()
-            if (!text) return
-            emit('decode', text)
-            clean()
-            close(false)
-          },
-        )
-        const list = await Reader.listVideoInputDevices()
-        devices.value = list || []
-        if (!selectedDevice.value && devices.value.length) {
-          selectedDevice.value = devices.value[0].deviceId
+        const scanner = await loadReader()
+
+        const onResult = (result) => {
+          if (!result) return
+          const text = result.getText()
+          if (!text) return
+          emit('decode', text)
+          clean()
+          close(false)
         }
+
+        // 高分辨率能显著提升一维码条纹辨识度；ideal 为软约束，不支持时浏览器自动回退
+        const hdConstraints = {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        }
+        if (selectedDevice.value) {
+          hdConstraints.deviceId = { exact: selectedDevice.value }
+        }
+
+        try {
+          controls = await scanner.decodeFromConstraints(
+            { video: hdConstraints, audio: false },
+            videoEl.value,
+            onResult,
+          )
+        } catch (e) {
+          // 部分机型对分辨率约束敏感，降级为默认约束再试一次
+          warn('高分辨率摄像头约束不可用，已降级')
+          controls = await scanner.decodeFromConstraints(
+            { video: selectedDevice.value ? { deviceId: { exact: selectedDevice.value } } : { facingMode: 'environment' }, audio: false },
+            videoEl.value,
+            onResult,
+          )
+        }
+
+        // 仅列出设备供手动切换，不自动锁定 devices[0]——手机上它常是前置/低清摄像头
+        const list = await scanner.constructor.listVideoInputDevices()
+        devices.value = list || []
       } catch (e) {
         error.value = readableError(e)
       }
@@ -197,6 +234,17 @@ export default {
 @keyframes scan-sweep {
   0%, 100% { top: 4%; }
   50% { top: 92%; }
+}
+.scan-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  text-align: center;
+  color: #e8eaf0;
+  font-size: 12px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
 }
 .scan-error {
   position: absolute;
