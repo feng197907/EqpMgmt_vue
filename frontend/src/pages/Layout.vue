@@ -6,7 +6,11 @@
     <!-- ── 侧边栏 ─────────────────────────────────────────── -->
     <el-aside
       class="sidebar"
-      :class="{ 'is-mobile': isMobile, 'is-open': mobileOpen }"
+      :class="{
+        'is-mobile': isMobile,
+        'is-open': mobileOpen,
+        'is-collapsed': collapsed && !isMobile,
+      }"
       :width="isMobile ? '248px' : sidebarWidth"
     >
       <!-- Logo 区域 -->
@@ -484,6 +488,29 @@ export default {
   transition: color 0.15s;
 }
 .sidebar-collapse-btn:hover { color: #E4E7EC; }
+
+/* 折叠态：侧栏只有 64px，必须收起 logo 图标与内边距，
+   否则展开按钮会被 .sidebar 的 overflow:hidden 裁掉、点不到 */
+.sidebar.is-collapsed .sidebar-logo {
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+.sidebar.is-collapsed .sidebar-logo-mark {
+  display: none;
+}
+.sidebar.is-collapsed .sidebar-collapse-btn {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 18px;
+}
+.sidebar.is-collapsed .sidebar-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
 
 /* 导航 */
 .sidebar-nav {
