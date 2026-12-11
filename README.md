@@ -62,7 +62,7 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
   <tr>
     <td width="50%">
       <img src="docs/screenshots/device-list.png" width="100%" alt="设备管理">
-      <br><sub><b>设备管理</b>：12 项台账字段、7 种状态、分页检索，支持批量导入与勾选贴标</sub>
+      <br><sub><b>设备管理</b>：11 项台账扩展字段、7 种状态、分页检索，支持批量导入与勾选贴标</sub>
     </td>
     <td width="50%">
       <img src="docs/screenshots/device-detail.png" width="100%" alt="设备详情">
