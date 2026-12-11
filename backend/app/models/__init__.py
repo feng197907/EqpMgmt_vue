@@ -31,3 +31,9 @@ from backend.app.models.calibration import (  # noqa: F401
     CalibrationProfile,
     CalibrationRecord,
 )
+from backend.app.models.work_order import (  # noqa: F401
+    ChecklistItem,
+    ChecklistTemplate,
+    WorkOrder,
+    WorkOrderItem,
+)

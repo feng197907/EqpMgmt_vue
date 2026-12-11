@@ -84,6 +84,9 @@ async def lifespan(app: FastAPI):
         # Idempotent: never overwrites an administrator's customised config.
         from backend.app.services.permission_service import seed_default_permissions
         seed_default_permissions(db)
+        # 补齐维护工单的默认检查项模板（幂等）
+        from backend.app.services.work_order_service import ensure_default_templates
+        ensure_default_templates(db)
     yield
 
 
@@ -198,6 +201,9 @@ app.include_router(maintenance_router.router, prefix="/api/v1/maintenance", tags
 
 from backend.app.api import calibration as calibration_router
 app.include_router(calibration_router.router, prefix="/api/v1/calibration", tags=["calibration"])
+
+from backend.app.api import work_orders as work_orders_router
+app.include_router(work_orders_router.router, prefix="/api/v1/maintenance", tags=["work_orders"])
 
 from backend.app.api import spare_parts as spare_parts_router
 app.include_router(spare_parts_router.router, prefix="/api/v1/spare-parts", tags=["spare_parts"])
