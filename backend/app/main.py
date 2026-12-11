@@ -4,6 +4,8 @@ Registers all API routers, middleware, and startup/shutdown lifecycle
 hooks.  Legacy Flask compatibility code has been removed.
 """
 
+import asyncio
+import contextlib
 import logging
 import os
 import time
@@ -87,7 +89,15 @@ async def lifespan(app: FastAPI):
         # 补齐维护工单的默认检查项模板（幂等）
         from backend.app.services.work_order_service import ensure_default_templates
         ensure_default_templates(db)
-    yield
+    # 每日到期提醒推送（P1-5）：独立后台任务，未配置通道时自动空转
+    from backend.app.services.notification_service import scheduler_loop
+    notification_task = asyncio.create_task(scheduler_loop())
+    try:
+        yield
+    finally:
+        notification_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await notification_task
 
 
 app = FastAPI(title="DMS FastAPI Backend", lifespan=lifespan)
@@ -207,6 +217,9 @@ app.include_router(work_orders_router.router, prefix="/api/v1/maintenance", tags
 
 from backend.app.api import reliability as reliability_router
 app.include_router(reliability_router.router, prefix="/api/v1", tags=["reliability"])
+
+from backend.app.api import notifications as notifications_router
+app.include_router(notifications_router.router, prefix="/api/v1", tags=["notifications"])
 
 from backend.app.api import spare_parts as spare_parts_router
 app.include_router(spare_parts_router.router, prefix="/api/v1/spare-parts", tags=["spare_parts"])

@@ -19,6 +19,19 @@ DEFAULT_SETTINGS = (
     ("auto_approve_document", "false", "上传文档后自动跳过审批直接生效"),
     ("borrowing_enabled", "true", "关闭后借阅申请入口不可用"),
     ("doc_auto_active", "true", "文档审批通过后自动置为生效状态"),
+    # ── 主动通知（P1-5） ────────────────────────────────────────────────
+    ("notify_enabled", "false", "开启后每天按设定时间推送到期提醒汇总"),
+    ("notify_wecom_webhook", "", "企业微信群机器人 Webhook 地址"),
+    ("notify_dingtalk_webhook", "", "钉钉群机器人 Webhook 地址（含加签的完整地址）"),
+    ("notify_email_to", "", "邮件收件人，多个用英文逗号分隔"),
+    ("notify_daily_time", "08:30", "每日推送时间（HH:MM，24 小时制）"),
+    ("notify_last_sent_at", "", "上次推送成功时间（系统自动写入，无需手工修改）"),
+    ("smtp_host", "", "SMTP 服务器地址，如 smtp.exmail.qq.com"),
+    ("smtp_port", "465", "SMTP 端口，465 一般为 SSL，587 一般为 STARTTLS"),
+    ("smtp_user", "", "SMTP 登录用户名"),
+    ("smtp_password", "", "SMTP 登录密码或授权码（界面中脱敏显示）"),
+    ("smtp_from", "", "发件人地址，留空则使用 SMTP 用户名"),
+    ("smtp_ssl", "true", "是否使用 SSL 连接（465 端口一般开启）"),
 )
 
 

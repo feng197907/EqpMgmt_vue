@@ -107,6 +107,7 @@ ROUTE_PERMISSION_MAP: List[tuple] = [
     ("/api/v1/esign",                 "esign"),
     ("/api/v1/audit-logs",            "audit_logs"),
     ("/api/v1/settings",              "settings"),
+    ("/api/v1/notifications",         "settings"),
     ("/api/v1/user-manual",           "user_manual"),
     ("/api/v1/documents",             "documents"),
     ("/api/v1/users",                 "users"),
