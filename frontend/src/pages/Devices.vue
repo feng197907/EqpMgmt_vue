@@ -129,8 +129,14 @@
               <template #label>
                 <div class="code-label-row">
                   <span>设备编码</span>
-                  <el-button link type="primary" size="small" @click="scanVisible = true">
-                    <el-icon style="margin-right:3px;"><Camera /></el-icon>摄像头扫码
+                  <el-button link type="primary" size="small" class="scan-trigger" @click="scanVisible = true">
+                    <svg class="scan-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 8V5a2 2 0 0 1 2-2h3" />
+                      <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+                      <path d="M21 16v3a2 2 0 0 1-2 2h-3" />
+                      <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+                      <path d="M7 12h10" />
+                    </svg>摄像头扫码
                   </el-button>
                 </div>
               </template>
@@ -213,7 +219,7 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
-import { Plus, Search, Refresh, Edit, Delete, Monitor, Camera } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, Monitor } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listDevices, createDevice, updateDevice, deleteDevice } from '../api/devices'
 import { createDeviceChange } from '../api/device_changes'
@@ -222,7 +228,7 @@ import { parseDeviceBarcode } from '../utils/barcode'
 
 export default {
   name: 'DevicesPage',
-  components: { Plus, Search, Refresh, Edit, Delete, Monitor, Camera, BarcodeScanner },
+  components: { Plus, Search, Refresh, Edit, Delete, Monitor, BarcodeScanner },
   setup() {
     const devices = ref([])
     const loading = ref(false)
@@ -534,6 +540,16 @@ export default {
   height: 20px;
   font-weight: 400;
   font-size: 12px;
+}
+.scan-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.scan-trigger-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 .scan-hint {
   margin-top: 6px;
