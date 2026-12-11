@@ -245,27 +245,60 @@ npm run dev
 
 生产环境用 Docker Compose：`dms-backend`（FastAPI）+ `dms-frontend`（Nginx 托管构建产物并反代 `/api`），公网入口由宿主机 nginx `443` → `127.0.0.1:5000`。
 
-前端镜像里是 `COPY frontend/dist`，即**产物随镜像走**，所以更新前端 = 本地构建后上传产物、重建镜像。`/opt/eqpmgmt` 是部署目录、不是 git 仓库，`git pull` 不适用。
+### 推荐：git 拉取模式（本地 push，服务器 pull + 构建）
 
-一键脚本（本机 PowerShell，一条命令跑完整条链路）：
+本地只管提交推送，服务器从 GitHub 拉源码、自己装依赖、构建前/后端镜像并重启。前端和后端一起更新，不用再打包上传 `dist`。
+
+**首次配置（服务器上执行一次）：**
+
+```bash
+# 1. 安装 git 与 Node（Alibaba Cloud Linux 4 自带 Node 24）
+dnf install -y git nodejs npm
+
+# 2. 把部署目录初始化为 git 仓库（不会覆盖 .env.docker / dist / dms.db）
+cd /opt/eqpmgmt
+bash deploy/deploy-from-git.sh --init
+```
+
+**日常发布：**
+
+本机 PowerShell 一条命令提交并推送：
+
+```powershell
+.\deploy\push.ps1                          # 自动提交所有改动并推送
+.\deploy\push.ps1 -Message "修复扫码图标"   # 指定提交信息
+.\deploy\push.ps1 -PushOnly                # 只推送（网络恢复后补推本地已有提交）
+```
+
+推送成功后，在服务器上执行：
+
+```bash
+cd /opt/eqpmgmt
+bash deploy/deploy-from-git.sh             # 拉 origin/main → npm ci → build → 重建镜像 → 校验
+```
+
+`deploy/deploy-from-git.sh` 会依次：`git fetch` → 比对版本（无变化则跳过）→ `npm ci` + `npm run build` → `docker compose build` 前后端 → `up -d` → 健康检查 → 比对容器内 `index.html` hash。任一步失败自动回滚源码到上一版并重建旧镜像，数据库/上传文件（`dms_data` / `dms_uploads` / `dms_logs` 卷）不受影响。
+
+回滚到指定版本 / 强制重新部署：
+
+```bash
+bash deploy/deploy-from-git.sh <commit-hash>   # 部署指定历史版本
+FORCE_DEPLOY=1 bash deploy/deploy-from-git.sh  # 版本没变也强制重建
+```
+
+也可配置 GitHub webhook，push 后自动触发服务器脚本，连上面这条都省掉。
+
+### 应急：产物上传模式（服务器无法连 GitHub 时用）
+
+服务器拉不到 GitHub 时，仍可用旧方式本地构建后上传产物：
 
 ```powershell
 .\deploy\push-frontend.ps1              # 构建 → 打包 → 上传 → 重建镜像 → 校验
 .\deploy\push-frontend.ps1 -SkipBuild   # 用现有 frontend/dist，不重新构建
-.\deploy\push-frontend.ps1 -DryRun      # 只构建 + 打包，不上传
+.\deploy\push-frontend.ps1 -Backend     # 连同后端源码一起同步
 ```
 
-默认目标 `root@101.201.48.64:/opt/eqpmgmt`，可用 `-HostName` / `-SshUser` / `-RemoteDir` 覆盖。
-
-服务器端执行体 `deploy/deploy-frontend.sh` 独立完成：解包并校验 `dist/index.html`（坏包直接拒绝，不动线上）、原子替换 `frontend/dist`、构建或启动失败自动回滚上一版、健康检查、比对容器内 `index.html` 的 hash 是否与本地一致。
-
-改了后端 Python 代码时，同一条命令加 `-Backend`，会连同 `backend/`、`alembic/` 源码一起同步并重建 `dms-backend`：
-
-```powershell
-.\deploy\push-frontend.ps1 -Backend     # 先后端后前端，后端失败则前端不发
-```
-
-`deploy/deploy-backend.sh` 负责服务器端那半段：坏包拒绝、源码目录交换（旧版留 `.prev`）、构建或启动失败自动还原、等健康检查 `healthy`、在容器内导入新代码验证确实生效。数据卷 `dms_data` / `dms_uploads` / `dms_logs` 不参与替换，数据库与已上传文件不受影响。
+服务器端执行体 `deploy/deploy-frontend.sh` / `deploy/deploy-backend.sh` 负责解包校验、原子替换、失败回滚与健康检查。默认目标 `root@101.201.48.64:/opt/eqpmgmt`，可用 `-HostName` / `-SshUser` / `-RemoteDir` 覆盖。
 
 只想单独重建后端镜像（源码已手动同步）：
 
