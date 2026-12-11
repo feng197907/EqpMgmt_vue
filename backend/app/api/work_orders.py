@@ -54,15 +54,25 @@ def list_work_orders(
     device_id: Optional[int] = None,
     assignee: Optional[str] = None,
     include_closed: bool = True,
+    overdue: bool = False,
     limit: int = Query(200, ge=1, le=1000),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """工单列表。"""
+    """工单列表。``overdue=true`` 只返回已逾期且未关闭的工单。"""
     return work_order_service.list_work_orders(
         db, status=status, device_id=device_id, assignee=assignee,
-        include_closed=include_closed, limit=limit,
+        include_closed=include_closed, overdue_only=overdue, limit=limit,
     )
+
+
+@router.get("/work-orders/stats")
+def work_order_stats(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """工单全量统计：待开始 / 进行中 / 待验收 / 已逾期等（不受列表筛选影响）。"""
+    return work_order_service.get_stats(db)
 
 
 @router.post("/work-orders", response_model=WorkOrderOut)

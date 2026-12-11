@@ -15,11 +15,22 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from backend.app.models.calibration import CalibrationProfile, CalibrationRecord
+from backend.app.models.device import Device
 from backend.app.models.maintenance import MaintenancePlan
 from backend.app.models.spare_part import SparePartConsumption
 from backend.app.models.work_order import WorkOrder
 
 DEFAULT_MONTHS = 6
+
+# 与 maintenance_service.MAINT_TYPE_LABELS 保持一致，避免循环导入单独维护一份
+MAINT_TYPE_LABELS = {
+    "preventive": "预防性维护",
+    "calibration": "校准",
+    "corrective": "故障维修",
+    "inspection": "定期检查",
+}
+
+OPEN_WORK_ORDER_STATUSES = ["pending", "in_progress", "pending_accept"]
 
 
 def _rate(numerator: int, denominator: int) -> Optional[float]:
@@ -134,6 +145,94 @@ def overdue_counts(db: Session) -> dict:
         "maintenance_plans": overdue_plans,
         "calibrations": overdue_calibrations,
         "total": overdue_orders + overdue_plans + overdue_calibrations,
+    }
+
+
+def overdue_items(db: Session, *, limit: int = 200) -> dict:
+    """超期事项明细，与 :func:`overdue_counts` 完全同口径。
+
+    仪表盘把三类超期合成一个数字，用户点进去却找不到对应条目 —— 这里把明细
+    一并返回，前端在仪表盘内直接列出（工单 / 维护计划 / 校准档案）。
+    """
+    today = date.today()
+    today_text = today.isoformat()
+    device_map = {d.id: d for d in db.query(Device).all()}
+
+    def _item(kind, kind_label, ref_id, device_id, title, due_date):
+        code, name = "", ""
+        device = device_map.get(device_id)
+        if device:
+            code = device.device_code or ""
+            name = device.device_name or ""
+        raw = due_date.isoformat() if isinstance(due_date, date) else str(due_date or "")[:10]
+        return {
+            "type": kind,
+            "type_label": kind_label,
+            "ref_id": ref_id,
+            "device_id": device_id,
+            "device_code": code,
+            "device_name": name,
+            "title": title,
+            "due_date": raw,
+            "overdue_days": (today - date.fromisoformat(raw)).days if raw else 0,
+        }
+
+    items = []
+
+    for order in (
+        db.query(WorkOrder)
+        .filter(
+            WorkOrder.status.in_(OPEN_WORK_ORDER_STATUSES),
+            WorkOrder.due_date.isnot(None),
+            WorkOrder.due_date < today_text,
+        )
+        .all()
+    ):
+        items.append(_item("work_order", "工单", order.id, order.device_id,
+                           order.title, order.due_date))
+
+    for plan in (
+        db.query(MaintenancePlan)
+        .filter(
+            MaintenancePlan.is_active == True,  # noqa: E712
+            MaintenancePlan.is_closed == False,  # noqa: E712
+            MaintenancePlan.next_due_date.isnot(None),
+        )
+        .all()
+    ):
+        if (plan.next_due_date or "")[:10] < today_text:
+            label = MAINT_TYPE_LABELS.get(plan.maintenance_type, plan.maintenance_type)
+            title = f"{label}计划（每 {plan.interval_days} 天）"
+            items.append(_item("maintenance_plan", "维护计划", plan.id, plan.device_id,
+                               title, plan.next_due_date))
+
+    for profile in (
+        db.query(CalibrationProfile)
+        .filter(
+            CalibrationProfile.is_active == True,  # noqa: E712
+            CalibrationProfile.next_due_date.isnot(None),
+        )
+        .all()
+    ):
+        if isinstance(profile.next_due_date, date) and profile.next_due_date < today:
+            title = "校准档案到期"
+            if profile.cycle_days:
+                title = f"校准档案（周期 {profile.cycle_days} 天）"
+            items.append(_item("calibration", "校准", profile.id, profile.device_id,
+                               title, profile.next_due_date))
+
+    items.sort(key=lambda it: (-it["overdue_days"], it["type"], it["ref_id"]))
+    counts = {"work_orders": 0, "maintenance_plans": 0, "calibrations": 0}
+    key_map = {"work_order": "work_orders", "maintenance_plan": "maintenance_plans",
+               "calibration": "calibrations"}
+    for it in items:
+        counts[key_map[it["type"]]] += 1
+
+    return {
+        "total": len(items),
+        "counts": counts,
+        "returned": min(len(items), limit),
+        "items": items[:limit],
     }
 
 

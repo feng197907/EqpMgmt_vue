@@ -66,14 +66,39 @@
               按时 {{ kpi.maintenance?.on_time ?? 0 }} / 有截止 {{ kpi.maintenance?.with_due ?? 0 }} 单
             </span>
           </div>
-          <div class="kpi-tile" role="button" tabindex="0" @click="$router.push('/work-orders')">
-            <span class="kpi-label">超期事项</span>
+          <div
+            class="kpi-tile kpi-tile--action"
+            role="button"
+            tabindex="0"
+            @click="openOverdue()"
+            @keyup.enter="openOverdue()"
+          >
+            <span class="kpi-label">
+              超期事项
+              <el-icon class="kpi-tile__more"><ArrowRight /></el-icon>
+            </span>
             <span class="kpi-value" :class="{ 'kpi-value--danger': kpi.overdue?.total }">
               {{ kpi.overdue?.total ?? 0 }}
             </span>
-            <span class="kpi-foot">
-              工单 {{ kpi.overdue?.work_orders ?? 0 }} · 维护计划 {{ kpi.overdue?.maintenance_plans ?? 0 }}
-              · 校准 {{ kpi.overdue?.calibrations ?? 0 }}
+            <span class="kpi-foot kpi-breakdown">
+              <button
+                type="button"
+                class="kpi-chip"
+                :disabled="!kpi.overdue?.work_orders"
+                @click.stop="$router.push('/work-orders?overdue=1')"
+              >工单 {{ kpi.overdue?.work_orders ?? 0 }}</button>
+              <button
+                type="button"
+                class="kpi-chip"
+                :disabled="!kpi.overdue?.maintenance_plans"
+                @click.stop="openOverdue('maintenance_plan')"
+              >维护 {{ kpi.overdue?.maintenance_plans ?? 0 }}</button>
+              <button
+                type="button"
+                class="kpi-chip"
+                :disabled="!kpi.overdue?.calibrations"
+                @click.stop="$router.push('/calibration?overdue=1')"
+              >校准 {{ kpi.overdue?.calibrations ?? 0 }}</button>
             </span>
           </div>
           <div class="kpi-tile">
@@ -153,11 +178,71 @@
         </div>
       </section>
     </div>
+
+    <!-- 超期事项明细：与 KPI 数字同口径，避免「首页 4 个、点进去全 0」 -->
+    <el-drawer
+      v-model="overdueVisible"
+      :title="overdueTitle"
+      :size="isNarrow ? '100%' : '760px'"
+    >
+      <div class="overdue-head">
+        共 <strong>{{ overdue.total || 0 }}</strong> 项 ·
+        工单 {{ overdue.counts?.work_orders || 0 }} ·
+        维护计划 {{ overdue.counts?.maintenance_plans || 0 }} ·
+        校准 {{ overdue.counts?.calibrations || 0 }}
+      </div>
+      <el-table
+        :data="visibleOverdueItems"
+        v-loading="overdueLoading"
+        size="small"
+        empty-text="暂无超期事项"
+        @row-click="openOverdueRow"
+      >
+        <!-- 窄屏：类型 + 事项 + 设备合成一列，只留到期与逾期，避免横向滚动 -->
+        <el-table-column v-if="isNarrow" label="事项" min-width="120">
+          <template #default="{ row }">
+            <div class="ov-cell">
+              <span class="ov-cell__title">
+                <em class="ov-cell__type">{{ row.type_label }}</em>{{ row.title }}
+              </span>
+              <span class="ov-cell__dev">{{ row.device_code }} · {{ row.device_name }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="isNarrow" prop="due_date" label="到期" width="84" />
+        <el-table-column v-if="isNarrow" label="逾期" width="60" align="right">
+          <template #default="{ row }">
+            <span class="ov-days">{{ row.overdue_days }}天</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column v-if="!isNarrow" prop="type_label" label="类型" width="88" />
+        <el-table-column v-if="!isNarrow" prop="device_code" label="设备编码" width="120" />
+        <el-table-column v-if="!isNarrow" prop="device_name" label="设备名称" width="104" show-overflow-tooltip />
+        <el-table-column v-if="!isNarrow" prop="title" label="事项" min-width="150" show-overflow-tooltip />
+        <el-table-column v-if="!isNarrow" prop="due_date" label="到期日" width="100" />
+        <el-table-column v-if="!isNarrow" label="逾期" width="74" align="center">
+          <template #default="{ row }">
+            <el-tag type="danger" size="small">{{ row.overdue_days }} 天</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!isNarrow" label="处理" width="78" align="center">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click.stop="openOverdueRow(row)">去处理</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <p class="overdue-hint">
+        口径与「超期事项」数字一致：未闭合工单 / 维护计划 / 校准档案中到期日早于今天。
+        点击任意一行可直接跳转到对应页面处理。
+      </p>
+    </el-drawer>
   </div>
 </template>
 
 <script>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   Monitor, Document, Check, Box, Tools, Reading,
   User, List, Upload, Clock, ArrowRight
@@ -166,6 +251,7 @@ import { listDevices } from '../api/devices'
 import { listDocuments } from '../api/documents'
 import api from '../api/auth'
 import { hasPerm } from '../utils/permissions'
+import { useMediaQuery } from '../utils/useMediaQuery'
 
 export default {
   name: 'DashboardPage',
@@ -246,6 +332,61 @@ export default {
       }
     }
 
+    // ── 超期事项明细（与 KPI 的 overdue 同口径） ──────────────
+    const router = useRouter()
+    const isNarrow = useMediaQuery('(max-width: 640px)')
+    const overdueVisible = ref(false)
+    const overdueLoading = ref(false)
+    const overdueFocus = ref('')
+    const overdue = ref({ total: 0, counts: {}, items: [] })
+
+    const OVERDUE_TITLES = {
+      work_order: '逾期工单',
+      maintenance_plan: '逾期维护计划',
+      calibration: '逾期校准档案',
+    }
+    const overdueTitle = computed(() =>
+      overdueFocus.value ? (OVERDUE_TITLES[overdueFocus.value] || '超期事项') : '超期事项明细')
+
+    // 点「维护 2」这类分项时，抽屉里只看这一类
+    const visibleOverdueItems = computed(() => {
+      const items = overdue.value.items || []
+      return overdueFocus.value ? items.filter((i) => i.type === overdueFocus.value) : items
+    })
+
+    const loadOverdue = async () => {
+      overdueLoading.value = true
+      try {
+        const res = await api.get('/api/v1/dashboard/overdue-items', { params: { limit: 200 } })
+        overdue.value = res.data || { total: 0, counts: {}, items: [] }
+      } catch (e) {
+        overdue.value = { total: 0, counts: {}, items: [] }
+      } finally {
+        overdueLoading.value = false
+      }
+    }
+
+    const openOverdue = (type = '') => {
+      // 直接绑 @click 时会把 MouseEvent 当参数传进来，这里只接受已知类型
+      const focus = typeof type === 'string' ? type : ''
+      overdueFocus.value = focus
+      overdueVisible.value = true
+      loadOverdue()
+    }
+
+    // 明细行跳转到能直接处理它的页面
+    const openOverdueRow = (row) => {
+      if (!row) return
+      if (row.type === 'work_order') {
+        router.push('/work-orders?overdue=1')
+      } else if (row.type === 'maintenance_plan') {
+        router.push(`/maintenance/${row.device_id}`)
+      } else {
+        router.push(`/calibration?overdue=1&q=${encodeURIComponent(row.device_code || '')}`)
+      }
+      overdueVisible.value = false
+    }
+
     const systemStatus = ref([
       { name: '设备管理模块', level: 'active', label: '正常' },
       { name: '文档审批流程', level: 'active', label: '正常' },
@@ -293,6 +434,9 @@ export default {
       deviceCount, docCount, pendingCount, lowStockCount,
       username, role, currentTime, statCards, quickActions, systemStatus,
       kpi, fmtRate, fmtMoney, rateClass,
+      isNarrow,
+      overdueVisible, overdueLoading, overdueTitle, overdue, visibleOverdueItems,
+      openOverdue, openOverdueRow,
     }
   },
 }
@@ -350,6 +494,54 @@ export default {
 }
 .kpi-tile[role="button"] { cursor: pointer; }
 .kpi-tile[role="button"]:hover { border-color: var(--brand-300, #BFD3FF); }
+.kpi-tile--action:hover { background: #fff; box-shadow: var(--shadow-sm); }
+.kpi-tile__more { font-size: 12px; color: var(--text-faint); vertical-align: -1px; }
+.kpi-breakdown { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.kpi-chip {
+  border: 1px solid var(--border-subtle, #EAECF0);
+  background: #fff;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.kpi-chip:hover:not(:disabled) { border-color: var(--brand-300, #BFD3FF); color: var(--brand-600, #2563EB); }
+.kpi-chip:disabled { cursor: default; opacity: 0.55; }
+
+/* 超期事项抽屉 */
+.overdue-head {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  padding: 0 2px 10px;
+}
+.ov-cell { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; min-width: 0; }
+.ov-cell__title { font-size: 12.5px; color: var(--text-strong); line-height: 1.4; }
+.ov-cell__type {
+  font-style: normal;
+  font-size: 11px;
+  color: #B42318;
+  background: #FEF3F2;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: 4px;
+}
+.ov-cell__dev {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-days { font-size: 12.5px; font-weight: 600; color: #B42318; white-space: nowrap; }
+.overdue-hint {
+  margin: 12px 2px 0;
+  font-size: 12px;
+  color: var(--text-faint);
+  line-height: 1.6;
+}
 .kpi-label { font-size: 12px; color: var(--text-muted); }
 .kpi-value {
   font-size: 24px;

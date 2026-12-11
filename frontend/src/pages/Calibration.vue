@@ -49,11 +49,12 @@
           @clear="load"
         />
         <el-checkbox v-model="onlyDue" @change="load">只看 30 天内到期</el-checkbox>
+        <el-checkbox v-model="overdueOnly" @change="toggleOverdue">只看逾期</el-checkbox>
       </div>
     </div>
 
     <el-card class="table-card" :body-style="{ padding: 0 }">
-      <el-table :data="rows" v-loading="loading" stripe empty-text="暂无校准档案，可从未建档设备开始建立">
+      <el-table :data="displayRows" v-loading="loading" stripe empty-text="暂无校准档案，可从未建档设备开始建立">
         <el-table-column prop="device_code" label="设备编码" width="150" />
         <el-table-column prop="device_name" label="设备名称" min-width="160" show-overflow-tooltip />
         <el-table-column label="量程" width="150">
@@ -323,6 +324,7 @@
 
 <script>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import api from '../api/auth'
@@ -374,8 +376,28 @@ export default {
         exporting.value = false
       }
     }
-    const keyword = ref('')
+    const route = useRoute()
+    const router = useRouter()
+    const keyword = ref(String(route.query.q || ''))
     const onlyDue = ref(false)
+    // 支持从仪表盘 «超期事项» 直达：/calibration?overdue=1
+    const overdueOnly = ref(String(route.query.overdue || '') === '1')
+
+    const isOverdueRow = (row) => {
+      const diff = daysLeft(row.next_due_date)
+      return diff !== null && diff < 0
+    }
+    // 逾期筛选在前端做，避免 onlyDue 的 30 天窗口把更早的逾期档案漏掉
+    const displayRows = computed(() => (
+      overdueOnly.value ? rows.value.filter(isOverdueRow) : rows.value
+    ))
+
+    const toggleOverdue = () => {
+      const query = { ...route.query }
+      if (overdueOnly.value) query.overdue = '1'
+      else delete query.overdue
+      router.replace({ path: route.path, query })
+    }
 
     const profileVisible = ref(false)
     const profileSaving = ref(false)
@@ -590,7 +612,8 @@ export default {
     onMounted(load)
 
     return {
-      rows, withoutProfile, loading, keyword, onlyDue, Search, exporting, doExport,
+      rows, displayRows, withoutProfile, loading, keyword, onlyDue, overdueOnly,
+      toggleOverdue, Search, exporting, doExport,
       dueSoonCount, overdueCount, dueState, resultType,
       profileVisible, profileSaving, profileDevice, profileForm,
       recordsVisible, recordsLoading, recordSaving, recordDevice, records,

@@ -291,9 +291,16 @@ def list_work_orders(
     device_id: Optional[int] = None,
     assignee: Optional[str] = None,
     include_closed: bool = True,
+    overdue_only: bool = False,
     limit: int = 200,
 ) -> List[dict]:
     query = db.query(WorkOrder)
+    if overdue_only:
+        query = query.filter(
+            WorkOrder.status.in_(OPEN_STATUSES),
+            WorkOrder.due_date.isnot(None),
+            WorkOrder.due_date < _today_str(),
+        )
     if status:
         query = query.filter(WorkOrder.status == status)
     if device_id:
@@ -308,6 +315,30 @@ def list_work_orders(
         .all()
     )
     return [_order_dict(db, o) for o in orders]
+
+
+def get_stats(db: Session) -> dict:
+    """工单全量统计（不受列表筛选/分页影响），供页面卡片使用。"""
+    today = _today_str()
+    counts = {
+        "pending": 0,
+        "in_progress": 0,
+        "pending_accept": 0,
+        "completed": 0,
+        "cancelled": 0,
+        "overdue": 0,
+        "total": 0,
+    }
+    rows = db.query(WorkOrder).all()
+    for order in rows:
+        counts["total"] += 1
+        if order.status in counts:
+            counts[order.status] += 1
+        if _is_overdue(order):
+            counts["overdue"] += 1
+    counts["open"] = counts["pending"] + counts["in_progress"] + counts["pending_accept"]
+    counts["as_of"] = today
+    return counts
 
 
 def get_work_order(db: Session, order_id: int) -> dict:

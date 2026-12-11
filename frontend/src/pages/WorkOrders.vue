@@ -16,22 +16,22 @@
     </div>
 
     <div class="stat-grid">
-      <div class="stat-card">
+      <button type="button" class="stat-card stat-card--click" @click="filterByStatus('pending')">
         <span class="stat-value">{{ counts.pending }}</span>
         <span class="stat-label">待开始</span>
-      </div>
-      <div class="stat-card">
+      </button>
+      <button type="button" class="stat-card stat-card--click" @click="filterByStatus('in_progress')">
         <span class="stat-value warning">{{ counts.in_progress }}</span>
         <span class="stat-label">进行中</span>
-      </div>
-      <div class="stat-card">
+      </button>
+      <button type="button" class="stat-card stat-card--click" @click="filterByStatus('pending_accept')">
         <span class="stat-value">{{ counts.pending_accept }}</span>
         <span class="stat-label">待验收</span>
-      </div>
-      <div class="stat-card">
+      </button>
+      <button type="button" class="stat-card stat-card--click" @click="filterOverdue">
         <span class="stat-value danger">{{ counts.overdue }}</span>
         <span class="stat-label">已逾期</span>
-      </div>
+      </button>
     </div>
 
     <div class="filter-bar">
@@ -44,6 +44,7 @@
           <el-option label="已取消" value="cancelled" />
         </el-select>
         <el-checkbox v-model="onlyOpen" @change="load">只看未完成</el-checkbox>
+        <el-checkbox v-model="overdueOnly" @change="load">只看逾期</el-checkbox>
       </div>
     </div>
 
@@ -262,6 +263,7 @@
 
 <script>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listDevices } from '../api/devices'
@@ -271,6 +273,7 @@ import {
   createWorkOrder,
   executeWorkOrder,
   getWorkOrder,
+  getWorkOrderStats,
   listWorkOrderTemplates,
   listWorkOrders,
   startWorkOrder,
@@ -293,8 +296,14 @@ export default {
     const devices = ref([])
     const templates = ref([])
     const loading = ref(false)
+    const route = useRoute()
+    const router = useRouter()
     const statusFilter = ref('')
     const onlyOpen = ref(false)
+    // 支持从仪表盘 «超期事项» 直接带着筛选进来：/work-orders?overdue=1
+    const overdueOnly = ref(String(route.query.overdue || '') === '1')
+    // 卡片统计走全量接口，避免被当前筛选/条数上限截断成 0
+    const stats = ref({ pending: 0, in_progress: 0, pending_accept: 0, overdue: 0 })
 
     const createVisible = ref(false)
     const creating = ref(false)
@@ -316,11 +325,42 @@ export default {
     const editable = computed(() => current.value?.status === 'in_progress')
 
     const counts = computed(() => ({
-      pending: orders.value.filter((o) => o.status === 'pending').length,
-      in_progress: orders.value.filter((o) => o.status === 'in_progress').length,
-      pending_accept: orders.value.filter((o) => o.status === 'pending_accept').length,
-      overdue: orders.value.filter((o) => o.is_overdue).length,
+      pending: stats.value.pending || 0,
+      in_progress: stats.value.in_progress || 0,
+      pending_accept: stats.value.pending_accept || 0,
+      overdue: stats.value.overdue || 0,
     }))
+
+    const loadStats = async () => {
+      try {
+        stats.value = await getWorkOrderStats()
+      } catch {
+        /* 统计失败不阻塞列表 */
+      }
+    }
+
+    // 统计卡点击：按状态筛选；再点一次同状态则取消
+    const filterByStatus = (status) => {
+      overdueOnly.value = false
+      statusFilter.value = statusFilter.value === status ? '' : status
+      syncQuery()
+      load()
+    }
+    const filterOverdue = () => {
+      overdueOnly.value = !overdueOnly.value
+      if (overdueOnly.value) statusFilter.value = ''
+      syncQuery()
+      load()
+    }
+    // 把筛选同步到地址栏，便于从仪表盘跳转后刷新/分享
+    const syncQuery = () => {
+      const query = { ...route.query }
+      if (overdueOnly.value) query.overdue = '1'
+      else delete query.overdue
+      if (statusFilter.value) query.status = statusFilter.value
+      else delete query.status
+      router.replace({ path: route.path, query })
+    }
 
     const statusLabel = (s) => STATUS_LABELS[s] || s
     const statusType = (s) => ({
@@ -337,11 +377,13 @@ export default {
         const params = {}
         if (statusFilter.value) params.status = statusFilter.value
         if (onlyOpen.value) params.include_closed = false
+        if (overdueOnly.value) params.overdue = true
         orders.value = await listWorkOrders(params)
       } catch {
         ElMessage.error('加载工单失败')
       } finally {
         loading.value = false
+        loadStats()
       }
     }
 
@@ -490,12 +532,15 @@ export default {
     }
 
     onMounted(() => {
+      if (route.query.status) statusFilter.value = String(route.query.status)
       load()
+      loadStats()
       loadOptions()
     })
 
     return {
-      orders, devices, templates, loading, statusFilter, onlyOpen, counts,
+      orders, devices, templates, loading, statusFilter, onlyOpen, overdueOnly, counts,
+      filterByStatus, filterOverdue,
       createVisible, creating, createForm,
       detailVisible, current, execItems, acting, editable,
       statusLabel, statusType,
@@ -522,6 +567,18 @@ export default {
   flex-direction: column;
   gap: 4px;
 }
+/* 统计卡可点击筛选 */
+.stat-card--click {
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.stat-card--click:hover {
+  border-color: #BFD3FF;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.05);
+}
+.stat-card--click:active { transform: translateY(0.5px); }
 .stat-value { font-size: 24px; font-weight: 700; color: #101828; }
 .stat-value.warning { color: #B54708; }
 .stat-value.danger { color: #B42318; }

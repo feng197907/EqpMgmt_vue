@@ -15,6 +15,11 @@ export async function listWorkOrders(params) {
   return res.data
 }
 
+export async function getWorkOrderStats() {
+  const res = await api.get('/api/v1/maintenance/work-orders/stats')
+  return res.data
+}
+
 export async function createWorkOrder(data) {
   const res = await api.post('/api/v1/maintenance/work-orders', data)
   return res.data

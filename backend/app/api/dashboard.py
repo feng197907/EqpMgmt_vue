@@ -56,3 +56,15 @@ def dashboard_kpi(
     from backend.app.services import kpi_service
 
     return kpi_service.get_kpi(db, days=days, months=months)
+
+
+@router.get("/overdue-items")
+def dashboard_overdue_items(
+    limit: int = 200,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """超期事项明细（与 KPI 的 overdue 同口径），供仪表盘展开查看。"""
+    from backend.app.services import kpi_service
+
+    return kpi_service.overdue_items(db, limit=limit)
