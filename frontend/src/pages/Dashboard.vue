@@ -104,6 +104,7 @@ import {
 import { listDevices } from '../api/devices'
 import { listDocuments } from '../api/documents'
 import api from '../api/auth'
+import { hasPerm } from '../utils/permissions'
 
 export default {
   name: 'DashboardPage',
@@ -131,35 +132,37 @@ export default {
     updateTime()
     timer = setInterval(updateTime, 30000)
 
+    // 概览卡片同样按权限过滤：设备工程师不应看到“待审批”这类无权模块入口
     const statCards = computed(() => [
       {
         key: 'devices', label: '活跃设备', value: deviceCount.value,
-        icon: Monitor, tone: 'blue', path: '/devices', foot: '设备台账',
+        icon: Monitor, tone: 'blue', path: '/devices', foot: '设备台账', perm: 'devices',
       },
       {
         key: 'docs', label: '文档总数', value: docCount.value,
-        icon: Document, tone: 'teal', path: '/documents', foot: '文档库',
+        icon: Document, tone: 'teal', path: '/documents', foot: '文档库', perm: 'documents',
       },
       {
         key: 'approvals', label: '待审批', value: pendingCount.value,
-        icon: Check, tone: 'amber', path: '/approvals', foot: '待办任务',
+        icon: Check, tone: 'amber', path: '/approvals', foot: '待办任务', perm: 'approvals',
       },
       {
         key: 'stock', label: '库存预警', value: lowStockCount.value,
-        icon: Box, tone: 'red', path: '/spare-parts', foot: '低于安全库存',
+        icon: Box, tone: 'red', path: '/spare-parts', foot: '低于安全库存', perm: 'spare_parts',
       },
-    ])
+    ].filter((c) => hasPerm(c.perm)))
 
-    const quickActions = [
-      { path: '/devices', label: '设备管理', desc: '登记与查询资产', icon: Monitor, tone: 'blue' },
-      { path: '/documents/upload', label: '上传文档', desc: '提交待审文件', icon: Upload, tone: 'violet' },
-      { path: '/approvals', label: '审批任务', desc: '处理待办事项', icon: Check, tone: 'amber' },
-      { path: '/maintenance', label: '维护管理', desc: '保养与校准计划', icon: Tools, tone: 'teal' },
-      { path: '/spare-parts', label: '备件管理', desc: '入库与领用', icon: Box, tone: 'red' },
-      { path: '/borrowing', label: '借阅管理', desc: '借出与归还', icon: Reading, tone: 'teal' },
-      { path: '/users', label: '用户管理', desc: '账号与角色权限', icon: User, tone: 'blue' },
-      { path: '/audit-logs', label: '审计日志', desc: '操作留痕追溯', icon: List, tone: 'violet' },
-    ]
+    // 快捷入口按当前账号权限过滤：无权限的模块不展示，避免点进去被拦截
+    const quickActions = computed(() => [
+      { path: '/devices', label: '设备管理', desc: '登记与查询资产', icon: Monitor, tone: 'blue', perm: 'devices' },
+      { path: '/documents/upload', label: '上传文档', desc: '提交待审文件', icon: Upload, tone: 'violet', perm: 'doc_upload' },
+      { path: '/approvals', label: '审批任务', desc: '处理待办事项', icon: Check, tone: 'amber', perm: 'approvals' },
+      { path: '/maintenance', label: '维护管理', desc: '保养与校准计划', icon: Tools, tone: 'teal', perm: 'maintenance' },
+      { path: '/spare-parts', label: '备件管理', desc: '入库与领用', icon: Box, tone: 'red', perm: 'spare_parts' },
+      { path: '/borrowing', label: '借阅管理', desc: '借出与归还', icon: Reading, tone: 'teal', perm: 'borrowing' },
+      { path: '/users', label: '用户管理', desc: '账号与角色权限', icon: User, tone: 'blue', perm: 'users' },
+      { path: '/audit-logs', label: '审计日志', desc: '操作留痕追溯', icon: List, tone: 'violet', perm: 'audit_logs' },
+    ].filter((a) => hasPerm(a.perm)))
 
     const systemStatus = ref([
       { name: '设备管理模块', level: 'active', label: '正常' },

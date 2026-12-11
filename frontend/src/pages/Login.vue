@@ -202,6 +202,7 @@ import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import api, { login } from '../api/auth'
+import { clearPermissions, setCurrentUser } from '../utils/permissions'
 import { User, Lock, QuestionFilled, CircleCheck } from '@element-plus/icons-vue'
 
 export default {
@@ -247,6 +248,17 @@ export default {
         const authHeader = `Bearer ${token}`
         axios.defaults.headers.common['Authorization'] = authHeader
         api.defaults.headers.common['Authorization'] = authHeader
+
+        // 先清掉上一个账号残留的权限缓存，再拉取当前账号的权限；
+        // 否则新账号首屏会沿用旧菜单，必须手动刷新才能恢复。
+        clearPermissions()
+        try {
+          const me = await api.get('/api/v1/auth/me')
+          setCurrentUser({ role: me.data?.role, permissions: me.data?.permissions })
+        } catch {
+          // 拉取失败不阻塞登录，Layout 挂载后还会再拉一次
+        }
+
         router.push('/dashboard')
       } catch (e) {
         const detail = e.response?.data?.detail

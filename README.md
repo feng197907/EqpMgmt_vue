@@ -288,6 +288,21 @@ FORCE_DEPLOY=1 bash deploy/deploy-from-git.sh  # 版本没变也强制重建
 
 也可配置 GitHub webhook，push 后自动触发服务器脚本，连上面这条都省掉。
 
+### 唯一管理员忘记密码（应急）
+
+系统内的「忘记密码」申请需要**另一名管理员**登录后在「用户管理 → 密码重置申请」里审批。如果唯一的管理员忘记了密码，就没有任何人能完成审批，形成死锁。此时在服务器上直接重置（无需登录）：
+
+```bash
+cd /opt/eqpmgmt
+
+bash deploy/reset-admin-password.sh                        # 重置 admin，自动生成 14 位强密码
+bash deploy/reset-admin-password.sh --list-admins          # 先查看还有哪些管理员账号
+bash deploy/reset-admin-password.sh --password 'Abc12345'  # 指定新密码
+bash deploy/reset-admin-password.sh --username ops --create  # 新建一个管理员账号
+```
+
+脚本通过 `docker compose exec` 在 `dms-backend` 容器内直接修改数据库，不依赖 Web 登录，也不影响其他数据。重置后请立即用新密码登录，并在「个人中心」改成自己的密码。生产环境建议保留**至少两个管理员账号**，避免单点锁死。
+
 ### 应急：产物上传模式（服务器无法连 GitHub 时用）
 
 服务器拉不到 GitHub 时，仍可用旧方式本地构建后上传产物：

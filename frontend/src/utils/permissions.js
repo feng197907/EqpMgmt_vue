@@ -9,11 +9,17 @@
  *     真正的拦截由后端 middleware 兜底，前端只负责体验。
  */
 
+import { ref } from 'vue'
+
 const PERMS_KEY = 'dms_permissions'
 const ROLE_KEY = 'dms_role'
 
-let memoryPermissions = null
-let memoryRole = null
+// 必须是响应式的：Layout 的菜单用 v-if="hasPerm(...)" 渲染，
+// 若权限存在普通变量里，/auth/me 返回后模板不会重新求值，
+// 表现为「登录后菜单还是上一个账号的，手动刷新才正常」。
+const memoryPermissions = ref(null)
+const memoryRole = ref(null)
+let storageLoaded = false
 
 function safeParse(value) {
   try {
@@ -24,34 +30,42 @@ function safeParse(value) {
   }
 }
 
+/** 首次访问时从 localStorage 恢复缓存；之后一律以内存中的 ref 为准。 */
+function ensureLoaded() {
+  if (storageLoaded) return
+  storageLoaded = true
+  try {
+    memoryRole.value = localStorage.getItem(ROLE_KEY)
+    memoryPermissions.value = safeParse(localStorage.getItem(PERMS_KEY))
+  } catch {
+    memoryRole.value = null
+    memoryPermissions.value = null
+  }
+}
+
 /** 由 /auth/me 调用，写入缓存。 */
 export function setCurrentUser({ role, permissions } = {}) {
-  memoryRole = role || null
-  memoryPermissions = Array.isArray(permissions) ? permissions.slice() : null
+  storageLoaded = true
+  memoryRole.value = role || null
+  memoryPermissions.value = Array.isArray(permissions) ? permissions.slice() : null
   try {
     if (role) localStorage.setItem(ROLE_KEY, role)
     else localStorage.removeItem(ROLE_KEY)
-    if (memoryPermissions) localStorage.setItem(PERMS_KEY, JSON.stringify(memoryPermissions))
+    if (memoryPermissions.value) localStorage.setItem(PERMS_KEY, JSON.stringify(memoryPermissions.value))
     else localStorage.removeItem(PERMS_KEY)
   } catch { /* localStorage disabled */ }
 }
 
 /** 读取当前角色（优先内存，其次 localStorage）。 */
 export function currentRole() {
-  if (memoryRole !== null) return memoryRole
-  try { memoryRole = localStorage.getItem(ROLE_KEY) } catch { memoryRole = null }
-  return memoryRole
+  ensureLoaded()
+  return memoryRole.value
 }
 
 /** 读取权限集合；null 表示"未知"（未加载）。 */
 export function currentPermissions() {
-  if (memoryPermissions !== null) return memoryPermissions
-  try {
-    memoryPermissions = safeParse(localStorage.getItem(PERMS_KEY))
-  } catch {
-    memoryPermissions = null
-  }
-  return memoryPermissions
+  ensureLoaded()
+  return memoryPermissions.value
 }
 
 /**
@@ -86,8 +100,9 @@ export function hasAllPerms(...keys) {
 
 /** 退出登录时清空缓存。 */
 export function clearPermissions() {
-  memoryPermissions = null
-  memoryRole = null
+  storageLoaded = true
+  memoryPermissions.value = null
+  memoryRole.value = null
   try {
     localStorage.removeItem(PERMS_KEY)
     localStorage.removeItem(ROLE_KEY)
