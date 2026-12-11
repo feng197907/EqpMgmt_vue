@@ -1118,6 +1118,32 @@ html, body, #app {
   .el-pagination__jump { display: none !important; }
   .el-pagination .el-select { width: 90px !important; }
 
+  /* ── 日期面板：窄屏不撑破视口 ────────────────────── */
+  /* Element Plus 双月面板固定 646px，375 屏会撑出横向滚动、右月被裁 */
+  .el-picker-panel.el-date-range-picker {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+  .el-date-range-picker .el-picker-panel__body {
+    display: flex;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* 每月占满一屏，横向滑动整月切换，避免露出半列且下月箭头被挡 */
+  .el-date-range-picker .el-date-range-picker__content {
+    flex: 0 0 100%;
+    width: 100%;
+    float: none;
+  }
+  .el-date-range-picker .el-date-range-picker__content.is-left { border-right: none; }
+  /* 单月面板（type=date）默认 322px，320 级窄屏同样兜底 */
+  .el-picker-panel.el-date-picker {
+    max-width: calc(100vw - 16px) !important;
+  }
+
   /* ── 栅格：只兜底没有自带断点的列 ─────────────────── */
   .el-row { row-gap: 10px; }
   .el-col-24:not([class*="el-col-xs"]):not([class*="el-col-sm"]):not([class*="el-col-md"]):not([class*="el-col-lg"]):not([class*="el-col-xl"]),

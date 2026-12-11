@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
 import ElementPlus from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import './styles/theme.css'
 import './styles/loading.css'
@@ -70,5 +71,8 @@ app.config.errorHandler = (err, instance, info) => {
 }
 
 app.use(router)
-app.use(ElementPlus)
+// 中文语言包：全局生效，覆盖日期选择器面板（月份/星期/今天/此刻按钮）、
+// 分页（共 N 条 / 条每页 / 前往）、表格空数据、下拉无匹配等组件内置文案。
+// 不配则 Element Plus 默认走英文。
+app.use(ElementPlus, { locale: zhCn })
 app.mount('#app')
