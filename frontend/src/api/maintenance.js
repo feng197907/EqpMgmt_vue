@@ -41,3 +41,11 @@ export async function listRepairRecords(deviceId) {
   const res = await api.get(`${BASE(deviceId)}/repair-records`)
   return res.data
 }
+
+// 维护历史（跨计划，按设备过滤），复用导出模块的 JSON 接口
+export async function listMaintenanceHistory(deviceId) {
+  const res = await api.get('/api/v1/maintenance-export/history-rows', {
+    params: { device_id: deviceId },
+  })
+  return Array.isArray(res.data) ? res.data : []
+}

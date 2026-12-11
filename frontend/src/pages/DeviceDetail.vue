@@ -1,6 +1,13 @@
 <template>
   <div class="device-detail-page" v-loading="loading">
     <template v-if="device">
+      <!-- 返回 -->
+      <div class="back-bar">
+        <el-button link type="primary" @click="goBack">
+          <el-icon style="margin-right:4px;"><ArrowLeft /></el-icon>返回设备列表
+        </el-button>
+      </div>
+
       <!-- 顶部：设备概要 -->
       <el-card class="summary-card" shadow="never">
         <div class="summary-top">
@@ -30,13 +37,107 @@
         </div>
       </el-card>
 
-      <!-- Tab 导航 -->
+      <!-- Tab 导航 + 内容 -->
       <el-card class="tabs-card" shadow="never">
-        <el-tabs v-model="activeTab" class="detail-tabs">
-          <el-tab-pane label="设备详情" name="detail" />
-          <el-tab-pane label="维护计划" name="maintenance" />
-          <el-tab-pane label="维护历史" name="history" />
-          <el-tab-pane label="维修记录" name="repair" />
+        <el-tabs v-model="activeTab" class="detail-tabs" @tab-change="onTabChange">
+          <!-- 设备详情（概要） -->
+          <el-tab-pane label="设备详情" name="detail">
+            <div class="tab-pane-body">
+              <el-descriptions :column="3" border size="small" class="info-desc">
+                <el-descriptions-item label="设备编码">{{ device.device_code }}</el-descriptions-item>
+                <el-descriptions-item label="设备名称">{{ device.device_name || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="运行状态">{{ statusLabel(device.status) }}</el-descriptions-item>
+                <el-descriptions-item label="型号规格">{{ device.model || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="安装位置">{{ device.location || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="设备ID">{{ device.id }}</el-descriptions-item>
+              </el-descriptions>
+            </div>
+          </el-tab-pane>
+
+          <!-- 维护计划 -->
+          <el-tab-pane label="维护计划" name="maintenance">
+            <div class="tab-pane-body">
+              <div class="pane-head">
+                <span class="pane-title">维护计划</span>
+                <el-button size="small" :loading="plansLoading" @click="loadPlans">刷新</el-button>
+              </div>
+              <el-table :data="plans" stripe size="small" v-loading="plansLoading" empty-text="该设备暂无维护计划">
+                <el-table-column prop="id" label="ID" width="64" />
+                <el-table-column prop="maintenance_type" label="类型" min-width="130">
+                  <template #default="{ row }">{{ maintTypeLabel(row.maintenance_type) }}</template>
+                </el-table-column>
+                <el-table-column prop="interval_days" label="周期(天)" width="90" />
+                <el-table-column prop="next_due_date" label="下次到期" width="120" />
+                <el-table-column prop="urgency" label="紧迫度" width="100">
+                  <template #default="{ row }">
+                    <el-tag :type="urgencyTagType(row.urgency)" size="small">{{ urgencyLabel(row.urgency) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="状态" width="90">
+                  <template #default="{ row }">
+                    <el-tag :type="row.is_active ? 'success' : 'info'" size="small">
+                      {{ row.is_active ? '启用' : '已停用' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <div class="pane-foot">
+                <el-button link type="primary" @click="goMaintenance">前往维护管理 →</el-button>
+              </div>
+            </div>
+          </el-tab-pane>
+
+          <!-- 维护历史 -->
+          <el-tab-pane label="维护历史" name="history">
+            <div class="tab-pane-body">
+              <div class="pane-head">
+                <span class="pane-title">维护历史</span>
+                <el-button size="small" :loading="historyLoading" @click="loadHistory">刷新</el-button>
+              </div>
+              <el-table :data="historyRows" stripe size="small" v-loading="historyLoading" empty-text="该设备暂无维护历史">
+                <el-table-column prop="id" label="ID" width="64" />
+                <el-table-column prop="maintenance_type" label="类型" width="110">
+                  <template #default="{ row }">{{ maintTypeLabel(row.maintenance_type) }}</template>
+                </el-table-column>
+                <el-table-column prop="content" label="维护内容" min-width="180" show-overflow-tooltip />
+                <el-table-column prop="result" label="结果" width="100">
+                  <template #default="{ row }">
+                    <el-tag :type="resultTagType(row.result)" size="small">{{ resultLabel(row.result) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="performed_by" label="执行人" width="110" />
+                <el-table-column prop="performed_at" label="执行时间" width="150">
+                  <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
+                </el-table-column>
+                <el-table-column prop="parts_used" label="使用备件" min-width="120" show-overflow-tooltip />
+              </el-table>
+            </div>
+          </el-tab-pane>
+
+          <!-- 维修记录 -->
+          <el-tab-pane label="维修记录" name="repair">
+            <div class="tab-pane-body">
+              <div class="pane-head">
+                <span class="pane-title">维修记录</span>
+                <el-button size="small" :loading="repairLoading" @click="loadRepairs">刷新</el-button>
+              </div>
+              <el-table :data="repairRows" stripe size="small" v-loading="repairLoading" empty-text="该设备暂无维修记录">
+                <el-table-column prop="id" label="ID" width="64" />
+                <el-table-column prop="content" label="维修内容" min-width="200" show-overflow-tooltip />
+                <el-table-column prop="result" label="结果" width="100">
+                  <template #default="{ row }">
+                    <el-tag :type="resultTagType(row.result)" size="small">{{ resultLabel(row.result) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="performed_by" label="维修人" width="110" />
+                <el-table-column prop="performed_at" label="维修时间" width="150">
+                  <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
+                </el-table-column>
+                <el-table-column prop="parts_used" label="使用备件" min-width="120" show-overflow-tooltip />
+              </el-table>
+            </div>
+          </el-tab-pane>
+
         </el-tabs>
       </el-card>
 
@@ -161,17 +262,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   Box, Location, Upload, UploadFilled, Edit, Loading, ArrowDown, Download,
-  Document, Tools, Tickets, Reading, Files,
+  Document, Tools, Tickets, Reading, Files, ArrowLeft,
 } from '@element-plus/icons-vue'
 import { getDevice } from '../api/devices'
 import { listDocuments, downloadDocument, uploadDocument } from '../api/documents'
+import {
+  listMaintenancePlans, listMaintenanceHistory, listRepairRecords,
+} from '../api/maintenance'
 import { DOC_CATEGORIES, normalizeDocType, docTypeLabel } from '../utils/docCategories'
 
 export default {
   name: 'DeviceDetail',
   components: {
     Box, Location, Upload, UploadFilled, Edit, Loading, ArrowDown, Download,
-    Document, Tools, Tickets, Reading, Files,
+    Document, Tools, Tickets, Reading, Files, ArrowLeft,
   },
   setup() {
     const route = useRoute()
@@ -184,6 +288,15 @@ export default {
     const allDocs = ref([])
     const expanded = ref('')
     const activeTab = ref('detail')
+
+    // ── 维护 / 维修 Tab 数据 ────────────────────────────────
+    const plans = ref([])
+    const plansLoading = ref(false)
+    const historyRows = ref([])
+    const historyLoading = ref(false)
+    const repairRows = ref([])
+    const repairLoading = ref(false)
+    const tabLoaded = ref({ detail: true })
 
     const categories = DOC_CATEGORIES
 
@@ -216,6 +329,56 @@ export default {
       if (!v) return '—'
       const t = String(v).replace('T', ' ')
       return t.length >= 16 ? t.slice(0, 16) : t
+    }
+
+    // 维护 / 维修字段的中文映射（与维护管理页保持一致）
+    const maintTypeLabel = (t) =>
+      ({ calibration: '校准', preventive: '预防性维护', corrective: '故障维修', inspection: '定期检查' }[t] || t || '—')
+    const urgencyLabel = (u) =>
+      ({ success: '正常', warning: '即将到期', danger: '已过期', info: '临近到期' }[u] || u || '—')
+    const urgencyTagType = (u) =>
+      ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
+    const resultLabel = (r) =>
+      ({ qualified: '合格', pending: '待处理', unqualified: '不合格', fixed: '已修复' }[r] || r || '—')
+    const resultTagType = (r) =>
+      ({ qualified: 'success', fixed: 'success', pending: 'warning', unqualified: 'danger' }[r] || 'info')
+
+    const loadPlans = async () => {
+      plansLoading.value = true
+      try {
+        plans.value = await listMaintenancePlans(deviceId)
+      } catch (e) {
+        plans.value = []
+      } finally {
+        plansLoading.value = false
+      }
+    }
+    const loadHistory = async () => {
+      historyLoading.value = true
+      try {
+        historyRows.value = await listMaintenanceHistory(deviceId)
+      } catch (e) {
+        historyRows.value = []
+      } finally {
+        historyLoading.value = false
+      }
+    }
+    const loadRepairs = async () => {
+      repairLoading.value = true
+      try {
+        repairRows.value = await listRepairRecords(deviceId)
+      } catch (e) {
+        repairRows.value = []
+      } finally {
+        repairLoading.value = false
+      }
+    }
+    const LOADERS = { maintenance: loadPlans, history: loadHistory, repair: loadRepairs }
+    const onTabChange = (name) => {
+      if (!tabLoaded.value[name] && LOADERS[name]) {
+        LOADERS[name]()
+        tabLoaded.value[name] = true
+      }
     }
 
     const iconFor = (icon) => ({
@@ -288,6 +451,12 @@ export default {
     const goEdit = () => {
       router.push({ path: '/devices', query: { edit: deviceId } })
     }
+    const goBack = () => {
+      router.push('/devices')
+    }
+    const goMaintenance = () => {
+      router.push({ path: '/maintenance', query: { device_id: deviceId } })
+    }
 
     const load = async () => {
       loading.value = true
@@ -319,11 +488,14 @@ export default {
 
     return {
       device, loading, docsLoading, allDocs, expanded, activeTab,
+      plans, plansLoading, historyRows, historyLoading, repairRows, repairLoading,
       categories, docsByType, totalDocs,
       uploadVisible, uploading, uploadRef, uploadFiles, uploadForm,
       statusLabel, statusTagType, docStatusLabel, formatTime,
+      maintTypeLabel, urgencyLabel, urgencyTagType, resultLabel, resultTagType,
       docTypeLabel, iconFor, toggleCategory, downloadDoc,
-      openUpload, submitUpload, goUpload, goEdit,
+      loadPlans, loadHistory, loadRepairs, onTabChange,
+      openUpload, submitUpload, goUpload, goEdit, goBack, goMaintenance,
     }
   },
 }
@@ -331,6 +503,9 @@ export default {
 
 <style scoped>
 .device-detail-page { padding: 4px 0; }
+
+.back-bar { margin-bottom: 10px; }
+.back-bar .el-button { padding: 4px 0; font-size: 13px; }
 
 .summary-card { margin-bottom: 14px; }
 .summary-top {
@@ -368,9 +543,19 @@ export default {
 .summary-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
 .tabs-card { margin-bottom: 14px; }
-:deep(.detail-tabs .el-tabs__header) { margin: 0; }
+:deep(.detail-tabs .el-tabs__header) { margin: 0 0 12px; }
 :deep(.detail-tabs .el-tabs__nav-wrap::after) { display: none; }
 :deep(.detail-tabs .el-tabs__item) { height: 42px; }
+.tab-pane-body { min-height: 120px; }
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 2px 0 10px;
+}
+.pane-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+.pane-foot { margin-top: 10px; text-align: right; }
+.info-desc { margin: 2px 0 4px; }
 
 .docs-section-head {
   display: flex;
