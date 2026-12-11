@@ -50,6 +50,11 @@ const routes = [
         component: () => import('../pages/Devices.vue'),
       },
       {
+        path: '/devices/:id',
+        name: 'DeviceDetail',
+        component: () => import('../pages/DeviceDetail.vue'),
+      },
+      {
         path: '/users',
         name: 'Users',
         component: () => import('../pages/Users.vue'),

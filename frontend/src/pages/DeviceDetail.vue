@@ -1,0 +1,500 @@
+<template>
+  <div class="device-detail-page" v-loading="loading">
+    <template v-if="device">
+      <!-- 顶部：设备概要 -->
+      <el-card class="summary-card" shadow="never">
+        <div class="summary-top">
+          <div class="summary-left">
+            <el-tag :type="statusTagType(device.status)" size="small" effect="light" class="status-tag">
+              {{ statusLabel(device.status) }}
+            </el-tag>
+            <h2 class="device-title">{{ device.device_name || device.device_code }}</h2>
+            <div class="device-meta">
+              <span class="device-code">{{ device.device_code }}</span>
+              <span v-if="device.model">
+                <el-icon><Box /></el-icon>{{ device.model }}
+              </span>
+              <span v-if="device.location">
+                <el-icon><Location /></el-icon>{{ device.location }}
+              </span>
+            </div>
+          </div>
+          <div class="summary-actions">
+            <el-button type="primary" @click="goUpload">
+              <el-icon style="margin-right:4px;"><Upload /></el-icon>上传文档
+            </el-button>
+            <el-button @click="goEdit">
+              <el-icon style="margin-right:4px;"><Edit /></el-icon>编辑
+            </el-button>
+          </div>
+        </div>
+      </el-card>
+
+      <!-- Tab 导航 -->
+      <el-card class="tabs-card" shadow="never">
+        <el-tabs v-model="activeTab" class="detail-tabs">
+          <el-tab-pane label="设备详情" name="detail" />
+          <el-tab-pane label="维护计划" name="maintenance" />
+          <el-tab-pane label="维护历史" name="history" />
+          <el-tab-pane label="维修记录" name="repair" />
+        </el-tabs>
+      </el-card>
+
+      <!-- 设备文档（分类卡片） -->
+      <section class="docs-section">
+        <div class="docs-section-head">
+          <h3>设备文档</h3>
+          <span class="docs-total">{{ categories.length }} 个分类 · 共 {{ totalDocs }} 份文档</span>
+        </div>
+
+        <div v-if="docsLoading" class="docs-loading">
+          <el-icon class="is-loading"><Loading /></el-icon> 正在加载文档…
+        </div>
+
+        <div v-else class="category-grid">
+          <div
+            v-for="cat in categories"
+            :key="cat.key"
+            class="category-card"
+            :class="{ 'is-open': expanded === cat.key }"
+          >
+            <div class="category-card-head" @click="toggleCategory(cat.key)">
+              <div class="category-icon" :class="`category-icon--${cat.icon}`">
+                <el-icon><component :is="iconFor(cat.icon)" /></el-icon>
+              </div>
+              <div class="category-info">
+                <div class="category-name">{{ cat.label }}</div>
+                <div class="category-count">{{ docsByType[cat.key]?.length || 0 }} 个文档</div>
+              </div>
+              <el-icon class="category-chevron" :class="{ 'is-open': expanded === cat.key }">
+                <ArrowDown />
+              </el-icon>
+            </div>
+
+            <div v-if="expanded === cat.key" class="category-docs">
+              <div v-if="!docsByType[cat.key]?.length" class="category-empty">
+                <el-icon :size="28"><Document /></el-icon>
+                <span>暂无文档</span>
+                <el-button size="small" type="primary" plain @click="openUpload(cat)">
+                  上传第一个文档
+                </el-button>
+              </div>
+              <template v-else>
+                <div v-for="doc in docsByType[cat.key]" :key="doc.id" class="doc-row">
+                  <div class="doc-row-info">
+                    <span class="doc-row-name">{{ doc.doc_name }}</span>
+                    <span class="doc-row-meta">
+                      v{{ doc.version || '1.0' }} · {{ docStatusLabel(doc.status) }}
+                      · {{ formatTime(doc.upload_time) }}
+                    </span>
+                  </div>
+                  <el-button size="small" link type="primary" @click="downloadDoc(doc)">
+                    <el-icon style="margin-right:3px;"><Download /></el-icon>下载
+                  </el-button>
+                </div>
+                <div class="category-add">
+                  <el-button size="small" type="primary" plain @click="openUpload(cat)">
+                    <el-icon style="margin-right:3px;"><Upload /></el-icon>上传新版本
+                  </el-button>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </section>
+    </template>
+
+    <el-empty v-else-if="!loading" description="设备不存在或已被删除">
+      <el-button type="primary" @click="$router.push('/devices')">返回设备列表</el-button>
+    </el-empty>
+
+    <!-- 分类内上传文档：预填设备与文档类型 -->
+    <el-dialog
+      v-model="uploadVisible"
+      :title="`上传文档 - ${uploadForm.typeLabel}`"
+      width="520px"
+      align-center
+      :close-on-click-modal="false"
+      class="detail-upload-dialog"
+    >
+      <el-form :model="uploadForm" label-width="90px">
+        <el-form-item label="所属设备">
+          <span>{{ device?.device_code }} {{ device?.device_name }}</span>
+        </el-form-item>
+        <el-form-item label="文档类型">
+          <span>{{ uploadForm.typeLabel }}</span>
+        </el-form-item>
+        <el-form-item label="版本号" required>
+          <el-input v-model="uploadForm.version" placeholder="如: 1.0" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="uploadForm.remarks" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="变更原因">
+          <el-input v-model="uploadForm.change_reason" placeholder="上传新版本时说明（可选）" />
+        </el-form-item>
+        <el-form-item label="选择文件" required>
+          <el-upload
+            ref="uploadRef"
+            v-model:file-list="uploadFiles"
+            :auto-upload="false"
+            :limit="1"
+            :on-exceed="() => ElMessage.warning('每次只能上传一个文件')"
+            drag
+          >
+            <el-icon style="font-size:32px;"><UploadFilled /></el-icon>
+            <div style="margin-top:6px;">将文件拖到此处，或点击选择</div>
+          </el-upload>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="uploadVisible = false">取消</el-button>
+        <el-button type="primary" :loading="uploading" @click="submitUpload">上传</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import {
+  Box, Location, Upload, UploadFilled, Edit, Loading, ArrowDown, Download,
+  Document, Tools, Tickets, Reading, Files,
+} from '@element-plus/icons-vue'
+import { getDevice } from '../api/devices'
+import { listDocuments, downloadDocument, uploadDocument } from '../api/documents'
+import { DOC_CATEGORIES, normalizeDocType, docTypeLabel } from '../utils/docCategories'
+
+export default {
+  name: 'DeviceDetail',
+  components: {
+    Box, Location, Upload, UploadFilled, Edit, Loading, ArrowDown, Download,
+    Document, Tools, Tickets, Reading, Files,
+  },
+  setup() {
+    const route = useRoute()
+    const router = useRouter()
+    const deviceId = Number(route.params.id)
+
+    const device = ref(null)
+    const loading = ref(false)
+    const docsLoading = ref(false)
+    const allDocs = ref([])
+    const expanded = ref('')
+    const activeTab = ref('detail')
+
+    const categories = DOC_CATEGORIES
+
+    const docsByType = computed(() => {
+      const grouped = {}
+      for (const doc of allDocs.value) {
+        const key = normalizeDocType(doc.doc_type)
+        if (!grouped[key]) grouped[key] = []
+        grouped[key].push(doc)
+      }
+      return grouped
+    })
+    const totalDocs = computed(() => allDocs.value.length)
+
+    const statusLabels = {
+      active: '运行中', maintenance: '维护中', inactive: '停用', retired: '报废',
+      debug: '调试', standby: '待机', repair: '维修',
+    }
+    const statusLabel = (s) => statusLabels[s] || s || '—'
+    const statusTagType = (s) => ({
+      active: 'success', maintenance: 'warning', repair: 'danger',
+      inactive: 'info', retired: 'info', debug: 'primary', standby: 'info',
+    }[s] || 'info')
+
+    const docStatusLabel = (s) => ({
+      active: '已生效', draft: '草稿', pending: '待审批', archived: '已归档',
+    }[s] || s || '—')
+
+    const formatTime = (v) => {
+      if (!v) return '—'
+      const t = String(v).replace('T', ' ')
+      return t.length >= 16 ? t.slice(0, 16) : t
+    }
+
+    const iconFor = (icon) => ({
+      history: Document, doc: Document, edit: Edit, tool: Tools,
+      drawing: Files, book: Reading, cert: Tickets,
+    }[icon] || Document)
+
+    const toggleCategory = (key) => {
+      expanded.value = expanded.value === key ? '' : key
+    }
+
+    const downloadDoc = async (doc) => {
+      try {
+        await downloadDocument(doc.id, doc.doc_name)
+      } catch (e) {
+        ElMessage.error('下载失败，请稍后重试')
+      }
+    }
+
+    // ── 分类内上传 ────────────────────────────────────────
+    const uploadVisible = ref(false)
+    const uploading = ref(false)
+    const uploadRef = ref(null)
+    const uploadFiles = ref([])
+    const uploadForm = reactive({ typeKey: '', typeLabel: '', version: '1.0', remarks: '', change_reason: '' })
+
+    const openUpload = (cat) => {
+      uploadForm.typeKey = cat.key
+      uploadForm.typeLabel = cat.label
+      uploadForm.version = '1.0'
+      uploadForm.remarks = ''
+      uploadForm.change_reason = ''
+      uploadFiles.value = []
+      uploadVisible.value = true
+    }
+
+    const submitUpload = async () => {
+      const file = uploadFiles.value.find((f) => f && f.raw)
+      if (!file) {
+        ElMessage.warning('请选择文件')
+        return
+      }
+      if (!uploadForm.version) {
+        ElMessage.warning('请填写版本号')
+        return
+      }
+      uploading.value = true
+      try {
+        const fd = new FormData()
+        fd.append('device_id', deviceId)
+        fd.append('doc_type', uploadForm.typeKey)
+        fd.append('version', uploadForm.version)
+        fd.append('remarks', uploadForm.remarks)
+        fd.append('change_reason', uploadForm.change_reason)
+        fd.append('file', file.raw)
+        await uploadDocument(fd)
+        ElMessage.success('上传成功')
+        uploadVisible.value = false
+        await loadDocs()
+      } catch (e) {
+        ElMessage.error(e?.response?.data?.detail || '上传失败，请重试')
+      } finally {
+        uploading.value = false
+      }
+    }
+
+    const goUpload = () => {
+      router.push({ path: '/documents/upload', query: { device_id: deviceId } })
+    }
+    const goEdit = () => {
+      router.push({ path: '/devices', query: { edit: deviceId } })
+    }
+
+    const load = async () => {
+      loading.value = true
+      try {
+        device.value = await getDevice(deviceId)
+      } catch (e) {
+        device.value = null
+      } finally {
+        loading.value = false
+      }
+    }
+
+    const loadDocs = async () => {
+      docsLoading.value = true
+      try {
+        allDocs.value = await listDocuments({ device_id: deviceId })
+      } catch (e) {
+        allDocs.value = []
+        ElMessage.error('加载设备文档失败')
+      } finally {
+        docsLoading.value = false
+      }
+    }
+
+    onMounted(() => {
+      load()
+      loadDocs()
+    })
+
+    return {
+      device, loading, docsLoading, allDocs, expanded, activeTab,
+      categories, docsByType, totalDocs,
+      uploadVisible, uploading, uploadRef, uploadFiles, uploadForm,
+      statusLabel, statusTagType, docStatusLabel, formatTime,
+      docTypeLabel, iconFor, toggleCategory, downloadDoc,
+      openUpload, submitUpload, goUpload, goEdit,
+    }
+  },
+}
+</script>
+
+<style scoped>
+.device-detail-page { padding: 4px 0; }
+
+.summary-card { margin-bottom: 14px; }
+.summary-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.summary-left { min-width: 0; }
+.status-tag { margin-bottom: 10px; }
+.device-title {
+  margin: 0 0 10px;
+  font-size: 22px;
+  font-weight: 650;
+  color: var(--el-text-color-primary);
+}
+.device-meta {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.device-meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.device-code {
+  font-family: 'Courier New', monospace;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.summary-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+.tabs-card { margin-bottom: 14px; }
+:deep(.detail-tabs .el-tabs__header) { margin: 0; }
+:deep(.detail-tabs .el-tabs__nav-wrap::after) { display: none; }
+:deep(.detail-tabs .el-tabs__item) { height: 42px; }
+
+.docs-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 4px 2px 14px;
+}
+.docs-section-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--el-text-color-primary);
+}
+.docs-total { font-size: 12px; color: var(--el-text-color-secondary); }
+.docs-loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--el-text-color-secondary);
+  padding: 24px 0;
+  justify-content: center;
+}
+
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.category-card {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.category-card:hover { border-color: var(--el-color-primary-light-5); }
+.category-card.is-open {
+  border-color: var(--el-border-color);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  background: #fafbfc;
+}
+.category-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  cursor: pointer;
+  user-select: none;
+}
+.category-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: #eef2ff;
+  color: #4f6ef7;
+  font-size: 18px;
+}
+.category-icon--edit { background: #fff7ed; color: #ea580c; }
+.category-icon--tool { background: #f0fdf4; color: #16a34a; }
+.category-icon--drawing { background: #f5f3ff; color: #7c3aed; }
+.category-icon--book { background: #eff6ff; color: #2563eb; }
+.category-icon--cert { background: #ecfdf5; color: #059669; }
+.category-info { min-width: 0; flex: 1; }
+.category-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.category-count { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 3px; }
+.category-chevron {
+  color: var(--el-text-color-placeholder);
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+.category-chevron.is-open { transform: rotate(180deg); }
+
+.category-docs { border-top: 1px solid var(--el-border-color-lighter); padding: 6px 0; }
+.category-empty {
+  padding: 18px 14px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+.category-add {
+  padding: 4px 14px 10px;
+  display: flex;
+  justify-content: center;
+}
+.doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+}
+.doc-row:hover { background: #f8fafc; }
+.doc-row-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.doc-row-name {
+  font-size: 12.5px;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-row-meta { font-size: 11px; color: var(--el-text-color-secondary); }
+
+@media (max-width: 1200px) { .category-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px)  { .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px)  {
+  .category-grid { grid-template-columns: 1fr; }
+  .device-title { font-size: 19px; }
+  .summary-actions { width: 100%; }
+  .summary-actions .el-button { flex: 1; }
+}
+</style>

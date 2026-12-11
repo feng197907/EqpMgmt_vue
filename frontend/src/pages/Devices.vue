@@ -57,13 +57,17 @@
 
         <el-table-column prop="device_code" label="设备编码" width="160">
           <template #default="{ row }">
-            <span class="device-code">{{ row.device_code }}</span>
+            <span class="device-code device-code--link" :title="'查看设备详情与文档'" @click="openDetail(row)">
+              {{ row.device_code }}
+            </span>
           </template>
         </el-table-column>
 
         <el-table-column prop="device_name" label="设备名称" min-width="200">
           <template #default="{ row }">
-            <span class="device-name">{{ row.device_name }}</span>
+            <span class="device-name device-name--link" :title="'查看设备详情与文档'" @click="openDetail(row)">
+              {{ row.device_name }}
+            </span>
           </template>
         </el-table-column>
 
@@ -219,6 +223,7 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { Plus, Search, Refresh, Edit, Delete, Monitor } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listDevices, createDevice, updateDevice, deleteDevice } from '../api/devices'
@@ -230,6 +235,7 @@ export default {
   name: 'DevicesPage',
   components: { Plus, Search, Refresh, Edit, Delete, Monitor, BarcodeScanner },
   setup() {
+    const router = useRouter()
     const devices = ref([])
     const loading = ref(false)
     const saving = ref(false)
@@ -324,6 +330,8 @@ export default {
       form.status = row.status || 'active'
       dialogVisible.value = true
     }
+
+    const openDetail = (row) => router.push(`/devices/${row.id}`)
 
     // ── 扫码：摄像头与扫码枪共用同一套内容解析 ─────────────
     const SCAN_FIELD_LABELS = {
@@ -449,7 +457,7 @@ export default {
       statusOptions, statusLabel, statusTagType,
       changeDialogVisible, changeSaving, changeDevice, changeForm,
       Search, onScanInput, onScanGunKey,
-      load, openCreate, openEdit, submit, del, openChange, submitChange, applyScanned,
+      load, openCreate, openEdit, openDetail, submit, del, openChange, submitChange, applyScanned,
     }
   },
 }
@@ -491,12 +499,15 @@ export default {
   border-radius: 4px;
   font-weight: 600;
 }
+.device-code--link, .device-name--link { cursor: pointer; transition: opacity 0.15s; }
+.device-code--link:hover { opacity: 0.72; text-decoration: underline; }
 
 .device-name {
   font-size: 14px;
   font-weight: 500;
   color: var(--el-text-color-primary);
 }
+.device-name--link:hover { color: var(--el-color-primary); text-decoration: underline; }
 
 .row-meta {
   font-size: 13px;
