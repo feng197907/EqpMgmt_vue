@@ -53,6 +53,12 @@ const routes = [
         meta: { permission: 'maintenance' },
       },
       {
+        path: '/calibration',
+        name: 'Calibration',
+        component: () => import('../pages/Calibration.vue'),
+        meta: { permission: 'calibration' },
+      },
+      {
         path: '/devices',
         name: 'Devices',
         component: () => import('../pages/Devices.vue'),

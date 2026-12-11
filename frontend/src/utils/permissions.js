@@ -118,6 +118,7 @@ export const PERMISSION_KEYS = {
   docUpload: 'doc_upload',
   approvals: 'approvals',
   maintenance: 'maintenance',
+  calibration: 'calibration',
   spareParts: 'spare_parts',
   borrowing: 'borrowing',
   esign: 'esign',

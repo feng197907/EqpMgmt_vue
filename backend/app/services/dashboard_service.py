@@ -170,6 +170,42 @@ def get_reminders(db: Session, *, days: int = 30) -> Dict[str, Any]:
             "label": label,
         })
 
+    # Calibration due — from calibration profiles (P1-2)
+    from backend.app.models.calibration import CalibrationProfile
+
+    cal_profiles = (
+        db.query(CalibrationProfile, Device)
+        .join(Device, CalibrationProfile.device_id == Device.id)
+        .filter(
+            Device.is_deleted == False,
+            CalibrationProfile.is_active == True,
+            CalibrationProfile.next_due_date.isnot(None),
+        )
+        .all()
+    )
+    for profile, dev in cal_profiles:
+        due = profile.next_due_date
+        if isinstance(due, str):
+            try:
+                due = date.fromisoformat(due)
+            except ValueError:
+                continue
+        if due is None or (due - today).days > days:
+            continue
+        severity, label = _severity_for_due(due, today)
+        result["calibration"].append({
+            "source": "calibration_profile",
+            "id": profile.id,
+            "device_id": dev.id,
+            "device_code": dev.device_code,
+            "device_name": dev.device_name,
+            "title": "校准档案",
+            "due_date": due.isoformat(),
+            "days_left": (due - today).days,
+            "severity": severity,
+            "label": label,
+        })
+
     # Maintenance due — all non-calibration plans within 7 days (or overdue)
     plans = (
         db.query(MaintenancePlan, Device)

@@ -81,6 +81,10 @@
             <el-icon><Tools /></el-icon>
             <template #title>维护管理</template>
           </el-menu-item>
+          <el-menu-item v-if="hasPerm('calibration')" index="/calibration">
+            <el-icon><Odometer /></el-icon>
+            <template #title>计量校准</template>
+          </el-menu-item>
           <el-menu-item v-if="hasPerm('spare_parts')" index="/spare-parts">
             <el-icon><Box /></el-icon>
             <template #title>备件管理</template>
@@ -226,7 +230,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   HomeFilled, Document, Upload, Check, Tools, Monitor,
-  User, Box, Reading, Search, List, Setting, UserFilled,
+  User, Box, Reading, Search, List, Setting, UserFilled, Odometer,
   Fold, Expand, SwitchButton, Bell, EditPen, Close
 } from '@element-plus/icons-vue'
 import api from '../api/auth'
@@ -243,6 +247,7 @@ const PAGE_NAMES = {
   '/documents/upload': '上传文档',
   '/approvals': '审批任务',
   '/maintenance': '维护管理',
+  '/calibration': '计量校准',
   '/spare-parts': '备件管理',
   '/borrowing': '借阅管理',
   '/users': '用户管理',

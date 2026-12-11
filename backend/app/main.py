@@ -196,6 +196,9 @@ app.include_router(approvals_router.router, prefix="/api/v1/approvals", tags=["a
 from backend.app.api import maintenance as maintenance_router
 app.include_router(maintenance_router.router, prefix="/api/v1/maintenance", tags=["maintenance"])
 
+from backend.app.api import calibration as calibration_router
+app.include_router(calibration_router.router, prefix="/api/v1/calibration", tags=["calibration"])
+
 from backend.app.api import spare_parts as spare_parts_router
 app.include_router(spare_parts_router.router, prefix="/api/v1/spare-parts", tags=["spare_parts"])
 

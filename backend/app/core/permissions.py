@@ -69,6 +69,8 @@ PERMISSIONS: List[PermissionItem] = [
     PermissionItem(key="doc_upload",        label="上传文档",    group="业务功能"),
     PermissionItem(key="approvals",         label="审批任务",    group="业务功能"),
     PermissionItem(key="maintenance",       label="维护管理",    group="业务功能"),
+    PermissionItem(key="calibration",       label="计量校准",    group="业务功能",
+                   description="校准档案、校准记录与到期提醒"),
     PermissionItem(key="spare_parts",       label="备件管理",    group="业务功能"),
     PermissionItem(key="borrowing",         label="借阅管理",    group="业务功能"),
     PermissionItem(key="esign",             label="电子签名",    group="业务功能"),
@@ -96,6 +98,7 @@ ROUTE_PERMISSION_MAP: List[tuple] = [
     # Menu-level modules — guarded by the configurable permission system.
     ("/api/v1/maintenance-export",    "maintenance"),
     ("/api/v1/maintenance",           "maintenance"),
+    ("/api/v1/calibration",           "calibration"),
     ("/api/v1/spare-parts",           "spare_parts"),
     ("/api/v1/borrowing",             "borrowing"),
     ("/api/v1/approvals",             "approvals"),
@@ -142,7 +145,7 @@ DEFAULT_ROLE_PERMISSIONS: Dict[str, FrozenSet[str]] = {
         "doc_upload", "approvals", "maintenance", "borrowing", "esign",
     }),
     "equipment_engineer": _COMMON | frozenset({
-        "doc_upload", "maintenance", "spare_parts",
+        "doc_upload", "maintenance", "calibration", "spare_parts",
     }),
     "validation_engineer": _COMMON | frozenset({
         "doc_upload", "approvals", "maintenance", "esign",
@@ -154,7 +157,7 @@ DEFAULT_ROLE_PERMISSIONS: Dict[str, FrozenSet[str]] = {
         "doc_upload", "approvals", "maintenance", "spare_parts",
     }),
     "metrology_engineer": _COMMON | frozenset({
-        "doc_upload", "maintenance",
+        "doc_upload", "maintenance", "calibration",
     }),
 }
 

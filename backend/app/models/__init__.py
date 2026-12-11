@@ -27,3 +27,7 @@ from backend.app.models.esign import ElectronicSignature, ESignLockout  # noqa: 
 from backend.app.models.device_change import DeviceStatusRequest  # noqa: F401
 from backend.app.models.password_reset import PasswordResetRequest  # noqa: F401
 from backend.app.models.role_permission import RolePermission  # noqa: F401
+from backend.app.models.calibration import (  # noqa: F401
+    CalibrationProfile,
+    CalibrationRecord,
+)
