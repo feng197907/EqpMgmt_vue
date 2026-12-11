@@ -40,6 +40,10 @@
         <span class="summary-item__value">{{ summary.device_changes_count || 0 }}</span>
         <span class="summary-item__label">待变更</span>
       </div>
+      <div class="summary-item">
+        <span class="summary-item__value">{{ summary.reviews_count || 0 }}</span>
+        <span class="summary-item__label">待复审</span>
+      </div>
     </div>
 
     <!-- 校准 / 维护到期 -->
@@ -80,6 +84,23 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <!-- 文档定期复审 -->
+    <el-card style="margin-bottom:16px;">
+      <template #header><strong>文档待复审（30 日内）</strong></template>
+      <el-table :data="reminders.reviews" stripe size="small" empty-text="暂无待复审文档">
+        <el-table-column prop="device_code" label="设备编码" width="118" class-name="col-code" />
+        <el-table-column prop="device_name" label="设备名称" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="title" label="文档" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="version" label="版本" width="80" />
+        <el-table-column prop="due_date" label="复审日期" width="110" />
+        <el-table-column label="状态" width="104">
+          <template #default="{ row }">
+            <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
 
     <!-- 待办事项 -->
     <el-row :gutter="16">
@@ -149,7 +170,7 @@ export default {
     const todoTab = ref('alerts')
     const reminders = reactive({
       calibration: [], maintenance: [], approvals: [],
-      borrowed: [], spare_alerts: [], device_changes: [],
+      borrowed: [], spare_alerts: [], device_changes: [], reviews: [],
     })
     const summary = reactive({})
 

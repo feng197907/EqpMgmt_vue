@@ -170,6 +170,10 @@ def create_repair_record(
             content=payload.content,
             result=payload.result,
             parts_used=payload.parts_used,
+            downtime_start=payload.downtime_start,
+            downtime_end=payload.downtime_end,
+            fault_category=payload.fault_category,
+            production_line=payload.production_line,
             current_user=current_user,
         )
     except ValueError as exc:

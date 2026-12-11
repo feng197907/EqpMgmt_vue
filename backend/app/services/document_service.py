@@ -8,7 +8,7 @@ import io
 import os
 import re
 import zipfile
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Optional, List
 
 from sqlalchemy.orm import Session
@@ -239,6 +239,7 @@ def upload_document(
     file_name: str,
     remarks: Optional[str] = None,
     calibration_due_date=None,
+    review_cycle_days: Optional[int] = None,
     current_user: Optional[User] = None,
     change_reason: Optional[str] = None,
 ) -> Document:
@@ -296,6 +297,11 @@ def upload_document(
             f"归档旧版本 {previous.doc_name} v{previous.version}",
         )
 
+    # 复审周期为空表示该文档不纳入定期复审
+    next_review_date = None
+    if review_cycle_days and review_cycle_days > 0:
+        next_review_date = date.today() + timedelta(days=review_cycle_days)
+
     doc = Document(
         device_id=device_id,
         doc_type=doc_type,
@@ -308,6 +314,8 @@ def upload_document(
         status="draft",
         calibration_due_date=calibration_due_date,
         change_reason=change_reason,
+        review_cycle_days=review_cycle_days,
+        next_review_date=next_review_date,
     )
     db.add(doc)
     db.flush()
@@ -334,6 +342,60 @@ def upload_document(
     db.commit()
     db.refresh(doc)
     return doc
+
+
+def review_document(
+    db: Session,
+    doc_id: int,
+    *,
+    cycle_days: Optional[int] = None,
+    remark: Optional[str] = None,
+    current_user: Optional[User] = None,
+) -> Document:
+    """记录一次文档复审，并按复审周期滚动下次复审日期（P1-8）。"""
+    doc = get_document(db, doc_id)
+
+    if cycle_days is not None:
+        if cycle_days < 0:
+            raise ValueError("复审周期不能为负数")
+        doc.review_cycle_days = cycle_days or None
+
+    doc.last_review_at = datetime.utcnow()
+    doc.last_review_by = current_user.username if current_user else "system"
+    if doc.review_cycle_days and doc.review_cycle_days > 0:
+        doc.next_review_date = date.today() + timedelta(days=doc.review_cycle_days)
+    else:
+        doc.next_review_date = None
+
+    log_action(
+        db,
+        doc.last_review_by,
+        "review_document",
+        "document",
+        doc.id,
+        f"复审文档 {doc.doc_name} v{doc.version}"
+        + (f"：{remark}" if remark else "")
+        + (f"，周期 {doc.review_cycle_days} 天" if doc.review_cycle_days else "，不纳入复审"),
+    )
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+def list_documents_due_review(db: Session, *, days: int = 30) -> List[Document]:
+    """返回即将到期或已逾期的待复审文档（默认未来 30 天）。"""
+    deadline = date.today() + timedelta(days=days)
+    return (
+        db.query(Document)
+        .filter(
+            Document.is_deleted == False,
+            Document.next_review_date.isnot(None),
+            Document.next_review_date <= deadline,
+            Document.status.in_(["active", "archived"]),
+        )
+        .order_by(Document.next_review_date.asc())
+        .all()
+    )
 
 
 def download_document(db: Session, doc_id: int, *, current_user: Optional[User] = None) -> Document:

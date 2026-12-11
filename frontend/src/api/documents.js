@@ -103,6 +103,12 @@ export async function deleteDocument(docId) {
   return res.data
 }
 
+/** 记录一次文档复审，并滚动下次复审日期。 */
+export async function reviewDocument(docId, payload) {
+  const res = await api.post(`/api/v1/documents/${docId}/review`, payload)
+  return res.data
+}
+
 export async function exportDocuments(params) {
   const res = await api.get('/api/v1/documents/export', { params, responseType: 'blob' })
   return res.data

@@ -113,7 +113,15 @@
             <span class="row-meta">{{ formatTime(row.upload_time) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right" align="center">
+        <el-table-column label="下次复审" width="120" align="center">
+          <template #default="{ row }">
+            <span v-if="row.next_review_date" :class="reviewClass(row.next_review_date)">
+              {{ row.next_review_date }}
+            </span>
+            <span v-else class="row-meta">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="280" fixed="right" align="center">
           <template #default="{ row }">
             <div class="action-btn-group">
               <el-button size="small" @click="downloadDoc(row.id, row.doc_name)" style="padding:4px 8px;">
@@ -131,6 +139,16 @@
                 style="padding:4px 8px;"
               >
                 提交审批
+              </el-button>
+              <el-button
+                size="small"
+                type="success"
+                plain
+                v-if="row.status === 'active' || row.status === 'archived'"
+                @click="openReview(row)"
+                style="padding:4px 8px;"
+              >
+                复审
               </el-button>
               <el-button size="small" type="danger" plain @click="del(row.id)" style="padding:4px 8px;">
                 删除
@@ -164,6 +182,32 @@
         </el-table-column>
       </el-table>
     </el-dialog>
+
+    <!-- 文档复审 -->
+    <el-dialog v-model="reviewVisible" title="文档复审" width="480px" :close-on-click-modal="false">
+      <div class="review-doc-name">
+        {{ reviewDoc?.doc_name }}
+        <span class="version-tag">v{{ reviewDoc?.version }}</span>
+      </div>
+      <el-form label-position="top" class="review-form">
+        <el-form-item label="复审周期（天）">
+          <el-input-number v-model="reviewForm.cycle_days" :min="0" :step="30" style="width:180px;" />
+          <span class="review-tip">填 0 表示不纳入定期复审</span>
+        </el-form-item>
+        <el-form-item label="复审结论 / 备注">
+          <el-input
+            v-model="reviewForm.remark"
+            type="textarea"
+            :rows="3"
+            placeholder="例如：内容无变更，继续有效；或说明需要修订的内容"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reviewVisible = false">取消</el-button>
+        <el-button type="primary" :loading="reviewSaving" @click="submitReview">确认复审</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -174,7 +218,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listDocuments, downloadDocument, downloadDocumentsZip,
   submitDocument, deleteDocument,
-  listDocumentVersions, downloadDocumentVersion
+  listDocumentVersions, downloadDocumentVersion, reviewDocument
 } from '../api/documents'
 import { listDevices } from '../api/devices'
 
@@ -191,6 +235,50 @@ export default {
     const versions = ref([])
     const versionsLoading = ref(false)
     const currentDoc = ref(null)
+
+    // ── 文档复审（P1-8） ────────────────────────────────────
+    const reviewVisible = ref(false)
+    const reviewDoc = ref(null)
+    const reviewSaving = ref(false)
+    const reviewForm = ref({ cycle_days: 365, remark: '' })
+
+    const openReview = (row) => {
+      reviewDoc.value = row
+      reviewForm.value = {
+        cycle_days: row.review_cycle_days ?? 365,
+        remark: '',
+      }
+      reviewVisible.value = true
+    }
+
+    const submitReview = async () => {
+      reviewSaving.value = true
+      try {
+        await reviewDocument(reviewDoc.value.id, {
+          cycle_days: reviewForm.value.cycle_days || 0,
+          remark: reviewForm.value.remark || null,
+        })
+        ElMessage.success('复审已记录，下次复审日期已更新')
+        reviewVisible.value = false
+        await load()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.detail || '复审失败，请重试')
+      } finally {
+        reviewSaving.value = false
+      }
+    }
+
+    const reviewClass = (value) => {
+      if (!value) return ''
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const due = new Date(value)
+      if (Number.isNaN(due.getTime())) return ''
+      const diff = Math.round((due - today) / 86400000)
+      if (diff < 0) return 'review-overdue'
+      if (diff <= 30) return 'review-soon'
+      return 'row-meta'
+    }
 
     const load = async () => {
       loading.value = true
@@ -328,6 +416,8 @@ export default {
       versionDialogVisible, versions, versionsLoading, currentDoc,
       applyFilters, load, downloadDoc, downloadAll, submitApproval, del,
       openVersions, downloadVersion,
+      reviewVisible, reviewDoc, reviewSaving, reviewForm,
+      openReview, submitReview, reviewClass,
       statusClass, statusLabel, docTypeLabel, formatTime
     }
   },
@@ -335,6 +425,29 @@ export default {
 </script>
 
 <style scoped>
+.review-doc-name {
+  font-size: 14px;
+  color: #101828;
+  font-weight: 500;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-tip {
+  margin-left: 10px;
+  font-size: 12px;
+  color: #98A2B3;
+}
+.review-overdue {
+  color: #B42318;
+  font-weight: 600;
+}
+.review-soon {
+  color: #B54708;
+  font-weight: 500;
+}
+
 .filter-bar-left {
   display: flex;
   align-items: center;

@@ -10,6 +10,9 @@ class DocumentBase(BaseModel):
     version: str
     remarks: Optional[str] = None
     calibration_due_date: Optional[date] = None
+    # 定期复审（P1-8）：为空表示不纳入复审
+    review_cycle_days: Optional[int] = None
+    next_review_date: Optional[date] = None
 
 
 class DocumentCreate(DocumentBase):
@@ -24,8 +27,18 @@ class DocumentOut(DocumentBase):
     status: str
     download_count: int
     is_deleted: bool
+    review_cycle_days: Optional[int] = None
+    next_review_date: Optional[date] = None
+    last_review_at: Optional[datetime] = None
+    last_review_by: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DocumentReviewRequest(BaseModel):
+    """记录一次文档复审；``cycle_days`` 为空表示沿用现有周期。"""
+    cycle_days: Optional[int] = None
+    remark: Optional[str] = None
 
 
 class DocumentVersionOut(BaseModel):

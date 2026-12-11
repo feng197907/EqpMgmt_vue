@@ -11,9 +11,20 @@ from sqlalchemy.orm import Session
 from backend.app.api.deps import get_db, get_current_user
 from backend.app.models.user import User
 from backend.app.schemas.borrowing import BorrowCreate, BorrowOut
-from backend.app.services import borrowing_service
+from backend.app.services import borrowing_service, settings_service
 
 router = APIRouter()
+
+
+def ensure_borrowing_enabled(db: Session = Depends(get_db)) -> None:
+    """借阅开关联动（P1-7）：设置关闭后禁止新增借阅申请。
+
+    只拦截「新借阅」，归还与查询保持可用，避免关闭开关后
+    在借文档无法归还。
+    """
+    value = settings_service.get_setting_value(db, "borrowing_enabled", "true")
+    if str(value).strip().lower() != "true":
+        raise HTTPException(status_code=403, detail="借阅功能已关闭，请联系管理员")
 
 
 @router.get("/")
@@ -28,7 +39,7 @@ def my_borrow_records(db: Session = Depends(get_db), current_user: User = Depend
     return borrowing_service.my_borrow_records(db, current_user)
 
 
-@router.post("/")
+@router.post("/", dependencies=[Depends(ensure_borrowing_enabled)])
 def borrow_document(
     payload: BorrowCreate,
     db: Session = Depends(get_db),

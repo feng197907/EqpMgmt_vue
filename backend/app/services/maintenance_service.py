@@ -352,12 +352,18 @@ def create_repair_record(
     content: str,
     result: str,
     parts_used: Optional[str] = None,
+    downtime_start=None,
+    downtime_end=None,
+    fault_category: Optional[str] = None,
+    production_line: Optional[str] = None,
     current_user: User,
 ) -> DeviceRepairRecord:
     """Create a repair record for a device."""
     _device_or_raise(db, device_id)
     if not content or not result:
         raise ValueError("内容和结果不能为空")
+    if downtime_start and downtime_end and downtime_end < downtime_start:
+        raise ValueError("恢复时间不能早于停机开始时间")
 
     record = DeviceRepairRecord(
         device_id=device_id,
@@ -366,6 +372,10 @@ def create_repair_record(
         performed_by=current_user.username,
         performed_at=datetime.utcnow(),
         parts_used=parts_used,
+        downtime_start=downtime_start,
+        downtime_end=downtime_end,
+        fault_category=fault_category,
+        production_line=production_line,
     )
     db.add(record)
     log_action(db, current_user.username, "create_repair_record", "repair_record", record.id,

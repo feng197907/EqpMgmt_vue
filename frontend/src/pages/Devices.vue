@@ -7,6 +7,9 @@
         <p class="page-subtitle">共 <strong>{{ devices.length }}</strong> 台设备</p>
       </div>
       <div class="page-header-right">
+        <el-button @click="openImport">
+          <el-icon style="margin-right:4px;"><Upload /></el-icon>批量导入
+        </el-button>
         <el-button type="primary" @click="openCreate">
           <el-icon style="margin-right:4px;"><Plus /></el-icon>新增设备
         </el-button>
@@ -122,7 +125,7 @@
       class="device-dialog"
       v-model="dialogVisible"
       :title="isEdit ? '编辑设备' : '新增设备'"
-      width="480px"
+      width="760px"
       :close-on-click-modal="false"
       align-center
     >
@@ -172,6 +175,88 @@
               <el-input v-model="form.location" placeholder="存放位置" />
             </el-form-item>
           </el-col>
+
+          <el-col :span="24">
+            <el-divider content-position="left" class="form-divider">设备档案（选填，用于审计追溯）</el-divider>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="出厂序列号">
+              <el-input v-model="form.serial_no" placeholder="序列号 / SN" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="制造商">
+              <el-input v-model="form.manufacturer" placeholder="生产厂家" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="供应商">
+              <el-input v-model="form.supplier" placeholder="供应商" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="固定资产编号">
+              <el-input v-model="form.asset_no" placeholder="资产卡片编号" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="使用部门">
+              <el-input v-model="form.department" placeholder="使用部门" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="产线 / 车间">
+              <el-input v-model="form.production_line" placeholder="所在产线或车间" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="关键性分级">
+              <el-select v-model="form.criticality" clearable placeholder="请选择" style="width:100%;">
+                <el-option label="A 类（关键）" value="A" />
+                <el-option label="B 类（重要）" value="B" />
+                <el-option label="C 类（一般）" value="C" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="验证状态">
+              <el-select v-model="form.validation_status" clearable placeholder="请选择" style="width:100%;">
+                <el-option label="未验证" value="未验证" />
+                <el-option label="IQ 已完成" value="IQ" />
+                <el-option label="OQ 已完成" value="OQ" />
+                <el-option label="PQ 已完成" value="PQ" />
+                <el-option label="已验证" value="已验证" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="投运日期">
+              <el-date-picker
+                v-model="form.commission_date"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="选择日期"
+                style="width:100%;"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="保修到期">
+              <el-date-picker
+                v-model="form.warranty_until"
+                type="date"
+                value-format="YYYY-MM-DD"
+                placeholder="选择日期"
+                style="width:100%;"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="设备责任人">
+              <el-input v-model="form.owner" placeholder="设备责任人" />
+            </el-form-item>
+          </el-col>
+
           <el-col :span="24" v-if="isEdit">
             <el-form-item label="运行状态">
               <el-select v-model="form.status" style="width:100%;">
@@ -188,6 +273,71 @@
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submit">
           {{ saving ? '保存中...' : '保 存' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量导入设备 -->
+    <el-dialog
+      v-model="importVisible"
+      title="批量导入设备"
+      width="600px"
+      :close-on-click-modal="false"
+      class="import-dialog"
+    >
+      <div class="import-body">
+        <div class="import-tip">
+          请先下载模板，按表头填写后上传。设备编码为必填项，同编码设备按下方规则处理。
+        </div>
+        <div class="import-row">
+          <span class="import-label">同编码处理</span>
+          <el-radio-group v-model="importMode">
+            <el-radio value="upsert">更新已有设备</el-radio>
+            <el-radio value="skip">跳过已有设备</el-radio>
+          </el-radio-group>
+        </div>
+        <div class="import-row">
+          <span class="import-label">选择文件</span>
+          <el-upload
+            ref="uploadRef"
+            :auto-upload="false"
+            :limit="1"
+            accept=".xlsx"
+            :on-change="onImportFileChange"
+            :on-exceed="onImportExceed"
+          >
+            <el-button>选择 Excel 文件</el-button>
+            <template #tip>
+              <div class="el-upload__tip">仅支持 .xlsx，单次建议不超过 1000 行</div>
+            </template>
+          </el-upload>
+        </div>
+
+        <div v-if="importResult" class="import-result" :class="{ 'has-error': importResult.total_errors > 0 }">
+          <div class="import-result-title">导入完成</div>
+          <div class="import-result-stats">
+            <span>新增 <strong>{{ importResult.created }}</strong></span>
+            <span>更新 <strong>{{ importResult.updated }}</strong></span>
+            <span>跳过 <strong>{{ importResult.skipped }}</strong></span>
+            <span :class="{ danger: importResult.total_errors > 0 }">
+              失败 <strong>{{ importResult.total_errors }}</strong>
+            </span>
+          </div>
+          <div v-if="importResult.errors?.length" class="import-errors">
+            <div v-for="err in importResult.errors.slice(0, 20)" :key="err.row" class="import-error-line">
+              第 {{ err.row }} 行：{{ err.message }}
+            </div>
+            <div v-if="importResult.total_errors > 20" class="import-error-more">
+              仅显示前 20 条，其余请检查原始文件
+            </div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="downloadTemplate">下载模板</el-button>
+        <el-button @click="importVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="importing" :disabled="!importFile" @click="doImport">
+          开始导入
         </el-button>
       </template>
     </el-dialog>
@@ -224,16 +374,23 @@
 <script>
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Search, Refresh, Edit, Delete, Monitor } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, Monitor, Upload } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listDevices, createDevice, updateDevice, deleteDevice } from '../api/devices'
+import {
+  listDevices,
+  createDevice,
+  updateDevice,
+  deleteDevice,
+  downloadDeviceImportTemplate,
+  importDevices,
+} from '../api/devices'
 import { createDeviceChange } from '../api/device_changes'
 import BarcodeScanner from '../components/BarcodeScanner.vue'
 import { parseDeviceBarcode } from '../utils/barcode'
 
 export default {
   name: 'DevicesPage',
-  components: { Plus, Search, Refresh, Edit, Delete, Monitor, BarcodeScanner },
+  components: { Plus, Search, Refresh, Edit, Delete, Monitor, Upload, BarcodeScanner },
   setup() {
     const router = useRouter()
     const devices = ref([])
@@ -278,6 +435,17 @@ export default {
       model: '',
       location: '',
       status: 'active',
+      serial_no: '',
+      manufacturer: '',
+      supplier: '',
+      asset_no: '',
+      department: '',
+      production_line: '',
+      criticality: '',
+      commission_date: '',
+      warranty_until: '',
+      owner: '',
+      validation_status: '',
     })
 
     const rules = {
@@ -286,11 +454,24 @@ export default {
     }
 
     const resetForm = () => {
-      form.device_code = ''
-      form.device_name = ''
-      form.model = ''
-      form.location = ''
-      form.status = 'active'
+      Object.assign(form, {
+        device_code: '',
+        device_name: '',
+        model: '',
+        location: '',
+        status: 'active',
+        serial_no: '',
+        manufacturer: '',
+        supplier: '',
+        asset_no: '',
+        department: '',
+        production_line: '',
+        criticality: '',
+        commission_date: '',
+        warranty_until: '',
+        owner: '',
+        validation_status: '',
+      })
       editId.value = null
       isEdit.value = false
     }
@@ -328,6 +509,17 @@ export default {
       form.model = row.model || ''
       form.location = row.location || ''
       form.status = row.status || 'active'
+      form.serial_no = row.serial_no || ''
+      form.manufacturer = row.manufacturer || ''
+      form.supplier = row.supplier || ''
+      form.asset_no = row.asset_no || ''
+      form.department = row.department || ''
+      form.production_line = row.production_line || ''
+      form.criticality = row.criticality || ''
+      form.commission_date = row.commission_date || ''
+      form.warranty_until = row.warranty_until || ''
+      form.owner = row.owner || ''
+      form.validation_status = row.validation_status || ''
       dialogVisible.value = true
     }
 
@@ -388,6 +580,17 @@ export default {
           device_name: form.device_name,
           model: form.model || null,
           location: form.location || null,
+          serial_no: form.serial_no || null,
+          manufacturer: form.manufacturer || null,
+          supplier: form.supplier || null,
+          asset_no: form.asset_no || null,
+          department: form.department || null,
+          production_line: form.production_line || null,
+          criticality: form.criticality || null,
+          commission_date: form.commission_date || null,
+          warranty_until: form.warranty_until || null,
+          owner: form.owner || null,
+          validation_status: form.validation_status || null,
         }
         if (isEdit.value) {
           payload.status = form.status
@@ -403,6 +606,66 @@ export default {
         ElMessage.error(e.response?.data?.detail || '操作失败，请重试')
       } finally {
         saving.value = false
+      }
+    }
+
+    // ── 批量导入 ────────────────────────────────────────────
+    const importVisible = ref(false)
+    const importMode = ref('upsert')
+    const importFile = ref(null)
+    const importing = ref(false)
+    const importResult = ref(null)
+    const uploadRef = ref(null)
+
+    const openImport = () => {
+      importVisible.value = true
+      importMode.value = 'upsert'
+      importFile.value = null
+      importResult.value = null
+      uploadRef.value?.clearFiles()
+    }
+
+    const onImportFileChange = (uploadFile) => {
+      importFile.value = uploadFile.raw || null
+      importResult.value = null
+    }
+
+    const onImportExceed = () => {
+      ElMessage.warning('一次只能选择一个文件，请先移除已选文件')
+    }
+
+    const downloadTemplate = async () => {
+      try {
+        const res = await downloadDeviceImportTemplate()
+        const url = URL.createObjectURL(new Blob([res.data]))
+        const link = document.createElement('a')
+        link.href = url
+        link.download = '设备台账导入模板.xlsx'
+        link.click()
+        URL.revokeObjectURL(url)
+      } catch (e) {
+        ElMessage.error('模板下载失败，请稍后重试')
+      }
+    }
+
+    const doImport = async () => {
+      if (!importFile.value) {
+        ElMessage.warning('请先选择 Excel 文件')
+        return
+      }
+      importing.value = true
+      try {
+        const result = await importDevices(importFile.value, importMode.value)
+        importResult.value = result
+        const tail = result.total_errors ? `，${result.total_errors} 行失败` : ''
+        ElMessage.success(
+          `导入完成：新增 ${result.created}，更新 ${result.updated}，跳过 ${result.skipped}${tail}`
+        )
+        await load()
+      } catch (e) {
+        ElMessage.error(e.response?.data?.detail || '导入失败，请检查文件格式')
+      } finally {
+        importing.value = false
       }
     }
 
@@ -458,6 +721,8 @@ export default {
       changeDialogVisible, changeSaving, changeDevice, changeForm,
       Search, onScanInput, onScanGunKey,
       load, openCreate, openEdit, openDetail, submit, del, openChange, submitChange, applyScanned,
+      importVisible, importMode, importFile, importing, importResult, uploadRef,
+      openImport, onImportFileChange, onImportExceed, downloadTemplate, doImport,
     }
   },
 }
@@ -465,6 +730,88 @@ export default {
 
 <style scoped>
 .devices-page {}
+
+/* 表单分组标题 */
+.form-divider {
+  margin: 4px 0 16px;
+}
+.form-divider :deep(.el-divider__text) {
+  font-size: 13px;
+  color: #667085;
+  background: #fff;
+}
+
+/* 批量导入 */
+.import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.import-tip {
+  font-size: 13px;
+  color: #667085;
+  background: #F9FAFB;
+  border: 1px solid #EAECF0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  line-height: 1.6;
+}
+.import-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.import-label {
+  width: 84px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #344054;
+  padding-top: 7px;
+}
+.import-result {
+  border: 1px solid #ABEFC6;
+  background: #ECFDF3;
+  border-radius: 8px;
+  padding: 12px;
+}
+.import-result.has-error {
+  border-color: #FECDCA;
+  background: #FFFBFA;
+}
+.import-result-title {
+  font-weight: 600;
+  color: #067647;
+  margin-bottom: 6px;
+}
+.import-result.has-error .import-result-title {
+  color: #B42318;
+}
+.import-result-stats {
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+  color: #344054;
+}
+.import-result-stats .danger {
+  color: #B42318;
+  font-weight: 600;
+}
+.import-errors {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #EAECF0;
+  font-size: 12px;
+  color: #B42318;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.import-error-line {
+  line-height: 1.7;
+}
+.import-error-more {
+  color: #667085;
+  margin-top: 4px;
+}
 
 /* 筛选栏 */
 

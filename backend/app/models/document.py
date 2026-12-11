@@ -20,6 +20,12 @@ class Document(Base):
     current_version_id = Column(Integer, nullable=True)
     change_reason = Column(String(1000), nullable=True)
 
+    # ── 定期复审（P1-8）：GMP 要求 SOP 等受控文档按期复审 ──────
+    review_cycle_days = Column(Integer, nullable=True)     # 复审周期（天），空表示不纳入复审
+    next_review_date = Column(Date, nullable=True)         # 下次复审日期
+    last_review_at = Column(DateTime, nullable=True)       # 最近一次复审时间
+    last_review_by = Column(String(128), nullable=True)    # 最近一次复审人
+
 
 class DocumentVersion(Base):
     """Immutable version snapshot of a document (GMP version history)."""

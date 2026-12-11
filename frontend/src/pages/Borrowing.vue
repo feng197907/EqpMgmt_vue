@@ -6,11 +6,21 @@
         <p class="page-subtitle">文档借出与归还记录</p>
       </div>
       <div class="page-header-right">
-        <el-button type="primary" @click="openBorrow">
+        <el-button v-if="borrowingEnabled" type="primary" @click="openBorrow">
           <el-icon><Plus /></el-icon> 借阅文档
         </el-button>
       </div>
     </div>
+
+    <el-alert
+      v-if="!borrowingEnabled"
+      type="warning"
+      show-icon
+      :closable="false"
+      title="借阅功能已关闭"
+      description="管理员在「系统设置」中关闭了借阅功能，暂不能新建借阅申请；已借出文档仍可正常归还。"
+      style="margin-bottom:16px;"
+    />
 
     <el-tabs v-model="activeTab" @tab-change="load">
       <el-tab-pane label="全部借阅" name="all" />
@@ -106,6 +116,7 @@ import { Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listBorrowRecords, myBorrowRecords, borrowDocument, returnDocument, deleteBorrowRecord } from '../api/borrowing'
 import { listDocuments } from '../api/documents'
+import api from '../api/auth'
 
 export default {
   components: { Plus },
@@ -117,6 +128,18 @@ export default {
     const borrowVisible = ref(false)
     const availableDocs = ref([])
     const borrowFormRef = ref(null)
+    const borrowingEnabled = ref(true)
+
+    // 借阅开关（P1-7）：与后端 /settings 保持一致
+    const loadSettings = async () => {
+      try {
+        const res = await api.get('/api/v1/settings')
+        const row = (res.data || []).find((s) => s.setting_key === 'borrowing_enabled')
+        borrowingEnabled.value = !row || String(row.setting_value).toLowerCase() === 'true'
+      } catch {
+        borrowingEnabled.value = true
+      }
+    }
 
     const borrowForm = reactive({
       doc_id: null, borrower: '', department: '', expected_return_date: '', remarks: '',
@@ -192,11 +215,15 @@ export default {
       } catch (e) { /* cancelled */ }
     }
 
-    onMounted(load)
+    onMounted(() => {
+      loadSettings()
+      load()
+    })
 
     return {
       records, loading, borrowing, activeTab, borrowVisible,
       availableDocs, borrowFormRef, borrowForm, borrowRules,
+      borrowingEnabled,
       load, openBorrow, doBorrow, doReturn, del, docTypeLabel,
     }
   },

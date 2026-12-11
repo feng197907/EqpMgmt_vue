@@ -64,6 +64,11 @@ class RepairRecordCreate(BaseModel):
     content: str
     result: str
     parts_used: Optional[str] = None
+    # 停机与可靠性（P1-4）
+    downtime_start: Optional[datetime] = None
+    downtime_end: Optional[datetime] = None
+    fault_category: Optional[str] = None
+    production_line: Optional[str] = None
 
 
 class RepairRecordOut(BaseModel):
@@ -75,5 +80,9 @@ class RepairRecordOut(BaseModel):
     performed_at: Optional[datetime] = None
     parts_used: Optional[str] = None
     created_at: Optional[datetime] = None
+    downtime_start: Optional[datetime] = None
+    downtime_end: Optional[datetime] = None
+    fault_category: Optional[str] = None
+    production_line: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)

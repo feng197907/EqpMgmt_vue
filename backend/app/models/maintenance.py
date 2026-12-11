@@ -48,3 +48,9 @@ class DeviceRepairRecord(Base):
     performed_at = Column(DateTime, nullable=True)
     parts_used = Column(String(1000), nullable=True)
     created_at = Column(DateTime, nullable=True, server_default=func.current_timestamp())
+
+    # ── 停机与可靠性（P1-4）：用于计算 MTBF / MTTR ──────────────
+    downtime_start = Column(DateTime, nullable=True)       # 停机开始
+    downtime_end = Column(DateTime, nullable=True)         # 恢复运行
+    fault_category = Column(String(50), nullable=True)     # 故障类别
+    production_line = Column(String(100), nullable=True)   # 影响产线

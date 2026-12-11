@@ -150,6 +150,36 @@
         <el-form-item label="备件">
           <el-input v-model="repairForm.parts_used" placeholder="可选" />
         </el-form-item>
+        <el-form-item label="停机开始">
+          <el-date-picker
+            v-model="repairForm.downtime_start"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            placeholder="可选"
+            style="width:190px;"
+          />
+        </el-form-item>
+        <el-form-item label="恢复运行">
+          <el-date-picker
+            v-model="repairForm.downtime_end"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            placeholder="可选"
+            style="width:190px;"
+          />
+        </el-form-item>
+        <el-form-item label="故障类别">
+          <el-select v-model="repairForm.fault_category" clearable placeholder="可选" style="width:140px;">
+            <el-option label="机械" value="机械" />
+            <el-option label="电气" value="电气" />
+            <el-option label="控制系统" value="控制系统" />
+            <el-option label="软件" value="软件" />
+            <el-option label="其他" value="其他" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="影响产线">
+          <el-input v-model="repairForm.production_line" placeholder="可选" style="width:150px;" />
+        </el-form-item>
         <el-form-item>
           <el-button type="warning" :loading="savingRepair" @click="createRepair">
             提交维修记录
@@ -257,7 +287,15 @@ export default {
       next_due_date: '',
     })
     const recordForm = reactive({ content: '', result: 'qualified', parts_used: '' })
-    const repairForm = reactive({ content: '', result: 'fixed', parts_used: '' })
+    const repairForm = reactive({
+      content: '',
+      result: 'fixed',
+      parts_used: '',
+      downtime_start: '',
+      downtime_end: '',
+      fault_category: '',
+      production_line: '',
+    })
 
     const deviceId = computed(() =>
       Number(route.params.deviceId || devices.value[0]?.id || 0)
@@ -388,7 +426,15 @@ export default {
     const createRepair = async () => {
       savingRepair.value = true
       try {
-        await createRepairRecord(deviceId.value, { ...repairForm })
+        await createRepairRecord(deviceId.value, {
+          content: repairForm.content,
+          result: repairForm.result,
+          parts_used: repairForm.parts_used || null,
+          downtime_start: repairForm.downtime_start || null,
+          downtime_end: repairForm.downtime_end || null,
+          fault_category: repairForm.fault_category || null,
+          production_line: repairForm.production_line || null,
+        })
         repairRecords.value = await listRepairRecords(deviceId.value)
         ElMessage.success('维修记录已提交')
       } catch (e) {

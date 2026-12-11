@@ -16,6 +16,28 @@ EVOLUTIONARY_COLUMNS = (
     ("documents", "current_version_id", "INTEGER"),
     ("documents", "change_reason", "VARCHAR(1000)"),
     ("device_status_requests", "current_status", "VARCHAR(32)"),
+    # ── P1-1 设备档案字段 ────────────────────────────────────────
+    ("devices", "serial_no", "VARCHAR(128)"),
+    ("devices", "manufacturer", "VARCHAR(128)"),
+    ("devices", "supplier", "VARCHAR(128)"),
+    ("devices", "asset_no", "VARCHAR(128)"),
+    ("devices", "department", "VARCHAR(100)"),
+    ("devices", "production_line", "VARCHAR(100)"),
+    ("devices", "criticality", "VARCHAR(20)"),
+    ("devices", "commission_date", "VARCHAR(20)"),
+    ("devices", "warranty_until", "VARCHAR(20)"),
+    ("devices", "owner", "VARCHAR(100)"),
+    ("devices", "validation_status", "VARCHAR(30)"),
+    # ── P1-8 文档定期复审 ────────────────────────────────────────
+    ("documents", "review_cycle_days", "INTEGER"),
+    ("documents", "next_review_date", "DATE"),
+    ("documents", "last_review_at", "DATETIME"),
+    ("documents", "last_review_by", "VARCHAR(128)"),
+    # ── P1-4 停机与可靠性 ────────────────────────────────────────
+    ("repair_record", "downtime_start", "DATETIME"),
+    ("repair_record", "downtime_end", "DATETIME"),
+    ("repair_record", "fault_category", "VARCHAR(50)"),
+    ("repair_record", "production_line", "VARCHAR(100)"),
 )
 
 

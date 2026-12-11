@@ -27,6 +27,10 @@
         <el-form-item label="变更原因">
           <el-input v-model="form.change_reason" placeholder="上传新版本时说明变更原因（可选）" />
         </el-form-item>
+        <el-form-item label="复审周期（天）">
+          <el-input-number v-model="form.review_cycle_days" :min="0" :step="90" style="width:180px;" />
+          <span class="field-tip">留 0 表示不纳入定期复审；填写后会自动计算下次复审日期</span>
+        </el-form-item>
         <el-form-item label="选择文件" required>
           <el-upload
             ref="uploadRef"
@@ -78,6 +82,7 @@ export default {
       version: '1.0',
       remarks: '',
       change_reason: '',
+      review_cycle_days: 0,
     })
 
     const loadDevices = async () => {
@@ -120,6 +125,9 @@ export default {
           fd.append('version', form.version)
           fd.append('remarks', form.remarks)
           fd.append('change_reason', form.change_reason)
+          if (form.review_cycle_days) {
+            fd.append('review_cycle_days', String(form.review_cycle_days))
+          }
           fd.append('file', file.raw)
           await uploadDocument(fd)
           ok += 1
@@ -146,3 +154,11 @@ export default {
   },
 }
 </script>
+
+<style scoped>
+.field-tip {
+  margin-left: 10px;
+  font-size: 12px;
+  color: #98A2B3;
+}
+</style>

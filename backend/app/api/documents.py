@@ -16,7 +16,12 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, require_admin, get_current_user
 from backend.app.models.user import User
-from backend.app.schemas.document import DocumentCreate, DocumentOut, DocumentVersionOut
+from backend.app.schemas.document import (
+    DocumentCreate,
+    DocumentOut,
+    DocumentReviewRequest,
+    DocumentVersionOut,
+)
 from backend.app.services import document_service
 
 router = APIRouter()
@@ -54,6 +59,7 @@ def upload_document(
     version: str = Form(...),
     remarks: Optional[str] = Form(None),
     calibration_due_date: Optional[str] = Form(None),
+    review_cycle_days: Optional[int] = Form(None),
     change_reason: Optional[str] = Form(None),
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
@@ -71,8 +77,29 @@ def upload_document(
             file_name=file.filename,
             remarks=remarks,
             calibration_due_date=calibration_due_date,
+            review_cycle_days=review_cycle_days,
             current_user=current_user,
             change_reason=change_reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/{doc_id}/review", response_model=DocumentOut)
+def review_document(
+    doc_id: int,
+    payload: DocumentReviewRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """记录一次文档复审，并滚动下次复审日期（P1-8）。"""
+    try:
+        return document_service.review_document(
+            db,
+            doc_id,
+            cycle_days=payload.cycle_days,
+            remark=payload.remark,
+            current_user=current_user,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

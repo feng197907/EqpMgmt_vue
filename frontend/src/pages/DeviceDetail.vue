@@ -50,6 +50,17 @@
                 <el-descriptions-item label="型号规格">{{ device.model || '—' }}</el-descriptions-item>
                 <el-descriptions-item label="安装位置">{{ device.location || '—' }}</el-descriptions-item>
                 <el-descriptions-item label="设备ID">{{ device.id }}</el-descriptions-item>
+                <el-descriptions-item label="出厂序列号">{{ device.serial_no || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="制造商">{{ device.manufacturer || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="供应商">{{ device.supplier || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="固定资产编号">{{ device.asset_no || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="使用部门">{{ device.department || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="产线 / 车间">{{ device.production_line || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="关键性分级">{{ device.criticality || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="投运日期">{{ device.commission_date || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="保修到期">{{ device.warranty_until || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="设备责任人">{{ device.owner || '—' }}</el-descriptions-item>
+                <el-descriptions-item label="验证状态">{{ device.validation_status || '—' }}</el-descriptions-item>
               </el-descriptions>
             </div>
           </el-tab-pane>

@@ -101,6 +101,7 @@ def get_reminders(db: Session, *, days: int = 30) -> Dict[str, Any]:
         "borrowed": [],
         "spare_alerts": [],
         "device_changes": [],
+        "reviews": [],
         "summary": {},
     }
 
@@ -260,6 +261,40 @@ def get_reminders(db: Session, *, days: int = 30) -> Dict[str, Any]:
             "reason": change.reason,
         })
 
+    # Document periodic review due (P1-8)
+    review_docs = (
+        db.query(Document, Device)
+        .join(Device, Document.device_id == Device.id)
+        .filter(
+            Document.is_deleted == False,
+            Document.next_review_date.isnot(None),
+            Document.status.in_(["active", "archived"]),
+        )
+        .all()
+    )
+    for doc, dev in review_docs:
+        due = doc.next_review_date
+        if isinstance(due, str):
+            try:
+                due = date.fromisoformat(due)
+            except ValueError:
+                continue
+        if due is None or (due - today).days > days:
+            continue
+        severity, label = _severity_for_due(due, today)
+        result["reviews"].append({
+            "id": doc.id,
+            "device_id": dev.id,
+            "device_code": dev.device_code,
+            "device_name": dev.device_name,
+            "title": doc.doc_name,
+            "version": doc.version,
+            "due_date": due.isoformat(),
+            "days_left": (due - today).days,
+            "severity": severity,
+            "label": label,
+        })
+
     result["summary"] = {
         "calibration_count": len(result["calibration"]),
         "maintenance_count": len(result["maintenance"]),
@@ -267,10 +302,12 @@ def get_reminders(db: Session, *, days: int = 30) -> Dict[str, Any]:
         "borrowed_count": len(result["borrowed"]),
         "spare_alerts_count": len(result["spare_alerts"]),
         "device_changes_count": len(result["device_changes"]),
+        "reviews_count": len(result["reviews"]),
         "total": (
             len(result["calibration"]) + len(result["maintenance"])
             + len(result["approvals"]) + len(result["borrowed"])
             + len(result["spare_alerts"]) + len(result["device_changes"])
+            + len(result["reviews"])
         ),
     }
     return result
