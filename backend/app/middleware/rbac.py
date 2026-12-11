@@ -1,30 +1,35 @@
-"""RBAC middleware — automatic role-based access control for API routes.
+"""RBAC middleware — menu-level permission enforcement for API routes.
 
-This middleware inspects incoming requests to API endpoints and enforces
-role-based access control based on a configurable route-role mapping.
-Unauthenticated requests to protected routes are rejected with 401.
-Authenticated requests from users without the required role are rejected
-with 403.
-
-Public paths (e.g. ``/api/v1/auth/login``, ``/docs``, health checks) are
-always allowed.
+Enforcement model (progressive RBAC, 方案 C):
+1. Public paths (login / docs / health / js-error) are always allowed.
+2. ``admin`` always passes — it owns every permission (hard safety net).
+3. For a path mapped to a menu permission in ``ROUTE_PERMISSION_MAP``, the
+   required permission key is looked up against the role's grants stored in
+   ``role_permissions``.  Missing permission → 403.
+4. Paths without a dynamic mapping fall back to the legacy static
+   ``ROUTE_ROLE_MAP`` (e.g. ``/api/v1/device-changes``) so behaviour is fully
+   backward compatible.
+5. Any failure resolving permissions (e.g. table missing on an old database
+   that has not been seeded yet) falls back to the code-defined defaults and
+   then to the static role map — never locks anyone out by accident.
 """
 
 import logging
-from typing import Dict, FrozenSet, Optional, Set
+from typing import FrozenSet, Optional, Set
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from backend.app.core.security import decode_token
-from backend.app.core.permissions import ROLES
+from backend.app.core.permissions import (
+    ROUTE_PERMISSION_MAP,
+    default_permissions_for_role,
+    permission_for_path,
+)
 
 logger = logging.getLogger("rbac_middleware")
 
-
-# ── Default Public Paths ──────────────────────────────────────────────────
-# These paths never require authentication or role checks.
 
 PUBLIC_PATHS: FrozenSet[str] = frozenset(
     {
@@ -35,119 +40,111 @@ PUBLIC_PATHS: FrozenSet[str] = frozenset(
         "/api/v1/auth/login",
         "/api/v1/auth/refresh",
         "/api/v1/log/js-error",
-        "/api/v1/password/request-reset",  # self-service reset, no auth needed
+        "/api/v1/password/request-reset",
     }
 )
 
-# Prefixes that are always public (e.g. static assets)
-PUBLIC_PREFIXES: FrozenSet[str] = frozenset(
-    {
-        "/static/",
-    }
-)
+PUBLIC_PREFIXES: FrozenSet[str] = frozenset({"/static/"})
 
-# ── Route-Role Mapping ────────────────────────────────────────────────────
-# Maps URL path prefixes to the set of roles allowed to access them.
-# Paths not listed here are accessible to any authenticated user.
-
-ROUTE_ROLE_MAP: Dict[str, Set[str]] = {
-    "/api/v1/users": {"admin"},
-    "/api/v1/approvals": {"admin", "qa_manager", "validation_engineer", "production_supervisor"},
-    "/api/v1/maintenance": {"admin", "equipment_engineer", "metrology_engineer"},
-    "/api/v1/spare-parts": {"admin", "equipment_engineer", "production_supervisor"},
-    "/api/v1/borrowing": {"admin", "archivist"},
-    "/api/v1/esign": {"admin", "qa_manager", "validation_engineer"},
+# Static role fallback for paths that have no dynamic permission mapping.
+# Kept identical to the pre-RBAC version to guarantee backward compatibility.
+ROUTE_ROLE_MAP = {
     "/api/v1/device-changes": {"admin", "equipment_engineer", "qa_manager"},
-    "/api/v1/password/resets": {"admin"},
-    "/api/v1/settings": {"admin"},
 }
 
 
+def _static_required_roles(path: str) -> Optional[Set[str]]:
+    for prefix, roles in ROUTE_ROLE_MAP.items():
+        if path.startswith(prefix):
+            return roles
+    return None
+
+
 class RBACMiddleware(BaseHTTPMiddleware):
-    """Starlette middleware that enforces RBAC on API routes."""
+    """Starlette middleware enforcing menu-level RBAC on API routes."""
 
     def __init__(
         self,
         app,
         public_paths: Optional[FrozenSet[str]] = None,
         public_prefixes: Optional[FrozenSet[str]] = None,
-        route_role_map: Optional[Dict[str, Set[str]]] = None,
     ) -> None:
         super().__init__(app)
-        self.public_paths: FrozenSet[str] = public_paths or PUBLIC_PATHS
-        self.public_prefixes: FrozenSet[str] = public_prefixes or PUBLIC_PREFIXES
-        self.route_role_map: Dict[str, Set[str]] = route_role_map or ROUTE_ROLE_MAP
+        self.public_paths = public_paths or PUBLIC_PATHS
+        self.public_prefixes = public_prefixes or PUBLIC_PREFIXES
 
     async def dispatch(self, request: Request, call_next):
-        path: str = request.url.path
+        path = request.url.path
 
-        # ── Skip OPTIONS (CORS preflight) ──────────────────────────────
         if request.method == "OPTIONS":
             return await call_next(request)
-
-        # ── Skip non-API / public paths ────────────────────────────────
         if self._is_public(path):
             return await call_next(request)
-
-        # ── Skip non-API paths ─────────────────────────────────────────
         if not path.startswith("/api/"):
             return await call_next(request)
 
-        # ── Extract Bearer token ───────────────────────────────────────
         auth_header = request.headers.get("authorization", "")
         if not auth_header.lower().startswith("bearer "):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Not authenticated"},
-            )
+            return JSONResponse(status_code=401, content={"detail": "Not authenticated"})
 
-        token = auth_header.split(" ", 1)[1]
-
-        # ── Decode token ───────────────────────────────────────────────
         try:
-            payload = decode_token(token)
+            payload = decode_token(auth_header.split(" ", 1)[1])
         except Exception:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Invalid or expired token"},
-            )
+            return JSONResponse(status_code=401, content={"detail": "Invalid or expired token"})
 
-        # ── Check role-based access ────────────────────────────────────
-        user_role: Optional[str] = payload.get("role")
-        required_roles = self._get_required_roles(path)
+        role = payload.get("role")
 
-        if required_roles is not None and user_role not in required_roles:
+        # admin is the hard safety net: always allowed, never locked out.
+        if role == "admin":
+            return await call_next(request)
+
+        # ── Dynamic permission check (menu-level) ──────────────────────────
+        required_perm = permission_for_path(path)
+        if required_perm is not None:
+            granted = self._resolve_permissions(role)
+            if required_perm not in granted:
+                logger.warning(
+                    "RBAC denied: user_id=%s role=%s path=%s perm=%s",
+                    payload.get("sub"), role, path, required_perm,
+                )
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": f"没有权限访问：{required_perm}"},
+                )
+            return await call_next(request)
+
+        # ── Static role fallback (non-menu legacy paths) ───────────────────
+        required_roles = _static_required_roles(path)
+        if required_roles is not None and role not in required_roles:
             logger.warning(
-                "RBAC denied: user_id=%s role=%s path=%s required=%s",
-                payload.get("sub"),
-                user_role,
-                path,
-                required_roles,
+                "RBAC denied (static): user_id=%s role=%s path=%s required=%s",
+                payload.get("sub"), role, path, required_roles,
             )
-            return JSONResponse(
-                status_code=403,
-                content={"detail": "Insufficient permissions"},
-            )
+            return JSONResponse(status_code=403, content={"detail": "Insufficient permissions"})
 
-        # ── authorised — proceed ───────────────────────────────────────
         return await call_next(request)
 
-    # ── Helpers ────────────────────────────────────────────────────────
+    # ── Helpers ────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _resolve_permissions(role: str) -> Set[str]:
+        """Load a role's granted permissions.
+
+        Falls back to code defaults if the DB is unavailable or not seeded —
+        this keeps old deployments and the test suite working without a
+        migration step, while the API layer still enforces fine-grained rules.
+        """
+        try:
+            from backend.app.db.session import SessionLocal
+            from backend.app.services.permission_service import get_permissions_for_role
+
+            with SessionLocal() as db:
+                return set(get_permissions_for_role(db, role))
+        except Exception as exc:  # pragma: no cover - defensive only
+            logger.debug("Permission lookup failed for role=%s: %s", role, exc)
+            return set(default_permissions_for_role(role))
 
     def _is_public(self, path: str) -> bool:
-        """Return True if the path is in the public whitelist."""
         if path in self.public_paths:
             return True
-        for prefix in self.public_prefixes:
-            if path.startswith(prefix):
-                return True
-        return False
-
-    def _get_required_roles(self, path: str) -> Optional[Set[str]]:
-        """Return the set of roles required for *path*, or ``None`` if the
-        path has no role restriction (any authenticated user may access).
-        """
-        for prefix, roles in self.route_role_map.items():
-            if path.startswith(prefix):
-                return roles
-        return None
+        return any(path.startswith(p) for p in self.public_prefixes)

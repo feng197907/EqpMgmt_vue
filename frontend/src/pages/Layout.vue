@@ -44,44 +44,44 @@
           :collapse-transition="false"
           router
         >
-          <el-menu-item index="/dashboard">
+          <el-menu-item v-if="hasPerm('dashboard')" index="/dashboard">
             <el-icon><HomeFilled /></el-icon>
             <template #title>仪表盘</template>
           </el-menu-item>
-          <el-menu-item index="/reminders">
+          <el-menu-item v-if="hasPerm('reminders')" index="/reminders">
             <el-icon><Bell /></el-icon>
             <template #title>
               <span>提醒中心</span>
               <span v-if="reminderTotal > 0" class="nav-badge">{{ reminderTotal > 99 ? '99+' : reminderTotal }}</span>
             </template>
           </el-menu-item>
-          <el-menu-item index="/devices">
+          <el-menu-item v-if="hasPerm('devices')" index="/devices">
             <el-icon><Monitor /></el-icon>
             <template #title>设备管理</template>
           </el-menu-item>
-          <el-menu-item index="/documents">
+          <el-menu-item v-if="hasPerm('documents')" index="/documents">
             <el-icon><Document /></el-icon>
             <template #title>文档管理</template>
           </el-menu-item>
-          <el-menu-item index="/documents/upload">
+          <el-menu-item v-if="hasPerm('doc_upload')" index="/documents/upload">
             <el-icon><Upload /></el-icon>
             <template #title>上传文档</template>
           </el-menu-item>
-          <el-menu-item index="/approvals">
+          <el-menu-item v-if="hasPerm('approvals')" index="/approvals">
             <el-icon><Check /></el-icon>
             <template #title>
               <span>审批任务</span>
             </template>
           </el-menu-item>
-          <el-menu-item index="/maintenance">
+          <el-menu-item v-if="hasPerm('maintenance')" index="/maintenance">
             <el-icon><Tools /></el-icon>
             <template #title>维护管理</template>
           </el-menu-item>
-          <el-menu-item index="/spare-parts">
+          <el-menu-item v-if="hasPerm('spare_parts')" index="/spare-parts">
             <el-icon><Box /></el-icon>
             <template #title>备件管理</template>
           </el-menu-item>
-          <el-menu-item index="/borrowing">
+          <el-menu-item v-if="hasPerm('borrowing')" index="/borrowing">
             <el-icon><Reading /></el-icon>
             <template #title>借阅管理</template>
           </el-menu-item>
@@ -95,32 +95,31 @@
           :collapse-transition="false"
           router
         >
-          <!-- 用户管理：仅 admin 可见，带密码申请徽章 -->
-          <el-menu-item v-if="isAdmin" index="/users">
+          <!-- 用户管理：按 users 权限显示，带密码申请徽章 -->
+          <el-menu-item v-if="hasPerm('users')" index="/users">
             <el-icon><User /></el-icon>
             <template #title>
               <span>用户管理</span>
               <span v-if="pendingResetCount > 0" class="nav-badge">{{ pendingResetCount > 99 ? '99+' : pendingResetCount }}</span>
             </template>
           </el-menu-item>
-          <el-menu-item index="/search">
+          <el-menu-item v-if="hasPerm('search')" index="/search">
             <el-icon><Search /></el-icon>
             <template #title>全局搜索</template>
           </el-menu-item>
-          <!-- 审计日志：仅 admin 可见 -->
-          <el-menu-item v-if="isAdmin" index="/audit-logs">
+          <el-menu-item v-if="hasPerm('audit_logs')" index="/audit-logs">
             <el-icon><List /></el-icon>
             <template #title>审计日志</template>
           </el-menu-item>
-          <el-menu-item v-if="isEsSigner" index="/esign">
+          <el-menu-item v-if="hasPerm('esign')" index="/esign">
             <el-icon><EditPen /></el-icon>
             <template #title>电子签名</template>
           </el-menu-item>
-          <el-menu-item index="/settings">
+          <el-menu-item v-if="hasPerm('settings')" index="/settings">
             <el-icon><Setting /></el-icon>
             <template #title>系统设置</template>
           </el-menu-item>
-          <el-menu-item index="/user-manual">
+          <el-menu-item v-if="hasPerm('user_manual')" index="/user-manual">
             <el-icon><Reading /></el-icon>
             <template #title>用户手册</template>
           </el-menu-item>
@@ -227,6 +226,7 @@ import {
   Fold, Expand, SwitchButton, Bell, EditPen, Close
 } from '@element-plus/icons-vue'
 import api from '../api/auth'
+import { setCurrentUser, clearPermissions, hasPerm } from '../utils/permissions'
 
 // 移动端断点：与 theme.css 中的媒体查询保持一致
 const MOBILE_QUERY = '(max-width: 768px)'
@@ -327,6 +327,8 @@ export default {
       try {
         const res = await api.get('/api/v1/auth/me')
         user.value = res.data
+        // 缓存角色与权限清单，供菜单/路由守卫使用
+        setCurrentUser({ role: res.data?.role, permissions: res.data?.permissions })
         // 如果是 admin，立即拉取待处理数
         if (res.data?.role === 'admin') {
           fetchPendingCount()
@@ -372,6 +374,7 @@ export default {
     const logout = () => {
       localStorage.removeItem('access_token')
       localStorage.removeItem('refresh_token')
+      clearPermissions()
       delete api.defaults.headers.common['Authorization']
       router.push('/login')
     }
@@ -396,7 +399,7 @@ export default {
 
     return {
       user, collapsed, sidebarWidth, activeMenu, currentPage,
-      isAdmin, isEsSigner, pendingResetCount, reminderTotal,
+      isAdmin, isEsSigner, hasPerm, pendingResetCount, reminderTotal,
       toggleCollapse, logout, fetchPendingCount, fetchReminderTotal,
       isMobile, mobileOpen, openMobileNav, closeMobileNav,
     }

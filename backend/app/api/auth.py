@@ -23,6 +23,8 @@ from backend.app.services.auth_service import (
     is_refresh_token,
 )
 from backend.app.services.user_service import change_password as svc_change_password, update_user
+from backend.app.services import permission_service
+from backend.app.core.permissions import ROLE_LABELS
 from backend.app.models.user import User
 
 router = APIRouter()
@@ -75,15 +77,22 @@ def refresh_token(refresh_body: dict, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/me", response_model=UserOut)
-def me(current_user: User = Depends(get_current_user)):
-    """Return the current authenticated user's info."""
+def _user_out(user: User, db: Session) -> UserOut:
+    """Build a UserOut enriched with role label and effective permissions."""
     return UserOut(
-        id=current_user.id,
-        username=current_user.username,
-        role=current_user.role,
-        must_change_password=getattr(current_user, "must_change_password", False),
+        id=user.id,
+        username=user.username,
+        role=user.role,
+        must_change_password=getattr(user, "must_change_password", False),
+        role_label=ROLE_LABELS.get(user.role, user.role),
+        permissions=permission_service.get_permissions_for_role(db, user.role),
     )
+
+
+@router.get("/me", response_model=UserOut)
+def me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Return the current authenticated user's info plus effective permissions."""
+    return _user_out(current_user, db)
 
 
 @router.put("/change-password")
@@ -116,9 +125,4 @@ def update_profile(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return UserOut(
-        id=user.id,
-        username=user.username,
-        role=user.role,
-        must_change_password=getattr(user, "must_change_password", False),
-    )
+    return _user_out(user, db)

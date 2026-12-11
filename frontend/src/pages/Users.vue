@@ -28,13 +28,31 @@
           <el-table :data="users" stripe v-loading="loading" empty-text="暂无用户">
             <el-table-column prop="id" label="ID" width="70" />
             <el-table-column prop="username" label="用户名" min-width="180" />
-            <el-table-column prop="role" label="角色" width="160">
+            <el-table-column prop="role" label="角色" width="140">
               <template #default="{ row }">
                 <el-tag :type="roleTag(row.role)" size="small">{{ roleLabel(row.role) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="200" fixed="right">
+            <el-table-column label="菜单权限" min-width="220">
               <template #default="{ row }">
+                <span v-if="row.role === 'admin'" class="perm-cell-all">全部权限</span>
+                <span v-else class="perm-cell-tags">
+                  <el-tag
+                    v-for="p in rolePerms(row.role).slice(0, 4)"
+                    :key="p"
+                    size="small"
+                    type="info"
+                    effect="plain"
+                  >{{ permLabel(p) }}</el-tag>
+                  <span v-if="rolePerms(row.role).length > 4" class="perm-more">
+                    +{{ rolePerms(row.role).length - 4 }}
+                  </span>
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="260" fixed="right">
+              <template #default="{ row }">
+                <el-button size="small" @click="openRolePerms(row.role)">权限</el-button>
                 <el-button size="small" type="primary" @click="openEdit(row)">编辑</el-button>
                 <el-button size="small" type="danger" @click="del(row.id)">删除</el-button>
               </template>
@@ -127,6 +145,80 @@
           </el-card>
         </div>
       </el-tab-pane>
+
+      <!-- ③ 角色权限 -->
+      <el-tab-pane name="role-perms">
+        <template #label>
+          <span class="tab-label">
+            <el-icon><Lock /></el-icon>
+            角色权限
+          </span>
+        </template>
+
+        <div class="role-perm-layout" v-loading="permsLoading">
+          <!-- 左侧：角色列表 -->
+          <div class="role-list">
+            <div class="role-list-title">选择角色</div>
+            <div
+              v-for="r in allRolePerms"
+              :key="r.role"
+              class="role-list-item"
+              :class="{ 'is-active': selectedRole === r.role }"
+              @click="selectRole(r.role)"
+            >
+              <span class="role-list-item-name">{{ r.role_label }}</span>
+              <span v-if="r.is_admin" class="role-list-item-badge">全权限</span>
+              <span v-else class="role-list-item-count">{{ r.permissions.length }} 项</span>
+            </div>
+          </div>
+
+          <!-- 右侧：权限勾选 -->
+          <div class="role-perm-panel">
+            <template v-if="selectedRole">
+              <div class="role-perm-header">
+                <div>
+                  <h3 class="role-perm-title">{{ selectedRoleLabel }}</h3>
+                  <p class="role-perm-sub">
+                    <template v-if="selectedRole === 'admin'">
+                      管理员始终拥有全部权限，不可修改。
+                    </template>
+                    <template v-else>
+                      勾选该角色可访问的菜单，保存后对所有该角色用户生效（重新登录生效）。
+                    </template>
+                  </p>
+                </div>
+                <el-button
+                  v-if="selectedRole !== 'admin'"
+                  type="primary"
+                  :loading="permSaving"
+                  :disabled="!permsDirty"
+                  @click="saveRolePerms"
+                >保存权限</el-button>
+              </div>
+
+              <div v-for="group in permGroups" :key="group" class="perm-group">
+                <div class="perm-group-title">{{ group }}</div>
+                <el-checkbox-group
+                  v-model="draftPerms"
+                  :disabled="selectedRole === 'admin'"
+                  @change="permsDirty = true"
+                >
+                  <el-checkbox
+                    v-for="p in permissionsInGroup(group)"
+                    :key="p.key"
+                    :value="p.key"
+                    class="perm-checkbox"
+                  >
+                    {{ p.label }}
+                    <span v-if="p.description" class="perm-desc">{{ p.description }}</span>
+                  </el-checkbox>
+                </el-checkbox-group>
+              </div>
+            </template>
+            <el-empty v-else description="请从左侧选择一个角色" />
+          </div>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- ── 新增/编辑用户弹窗 ─────────────────────── -->
@@ -150,13 +242,14 @@
         </el-form-item>
         <el-form-item label="角色" prop="role">
           <el-select v-model="form.role" style="width:100%;">
-            <el-option label="管理员" value="admin" />
-            <el-option label="设备工程师" value="equipment_engineer" />
-            <el-option label="设备管理员" value="equipment_manager" />
-            <el-option label="质量工程师" value="quality_engineer" />
-            <el-option label="操作员" value="operator" />
-            <el-option label="审核员" value="reviewer" />
+            <el-option v-for="r in ROLES" :key="r" :label="ROLE_LABELS[r]" :value="r" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="form.role && form.role !== 'admin'">
+          <div class="role-perm-hint">
+            <el-icon color="#409eff"><InfoFilled /></el-icon>
+            <span>该角色的菜单权限可在「角色权限」标签中配置</span>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -238,19 +331,23 @@
 </template>
 
 <script>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import {
   Plus, User, Key, Refresh, CircleCheck, Clock,
-  Location, UserFilled, WarningFilled, InfoFilled, CopyDocument
+  Location, UserFilled, WarningFilled, InfoFilled, CopyDocument, Lock
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listUsers, createUser, updateUser, deleteUser } from '../api/users'
+import {
+  listPermissions, listAllRolePermissions, updateRolePermissions
+} from '../api/permissions'
+import { ROLES, ROLE_LABELS, hasPerm } from '../utils/permissions'
 import api from '../api/auth'
 
 export default {
   components: {
     Plus, User, Key, Refresh, CircleCheck, Clock,
-    Location, UserFilled, WarningFilled, InfoFilled, CopyDocument
+    Location, UserFilled, WarningFilled, InfoFilled, CopyDocument, Lock
   },
   setup() {
     // ── 标签 ───────────────────
@@ -281,17 +378,7 @@ export default {
       role: [{ required: true, message: '请选择角色', trigger: 'change' }],
     }
 
-    const roleLabel = (role) => {
-      const map = {
-        admin: '管理员',
-        equipment_engineer: '设备工程师',
-        equipment_manager: '设备管理员',
-        quality_engineer: '质量工程师',
-        operator: '操作员',
-        reviewer: '审核员',
-      }
-      return map[role] || role
-    }
+    const roleLabel = (role) => ROLE_LABELS[role] || role
 
     // 角色名本身已说明身份，不需要四种颜色；只把管理员单独标出来
     const roleTag = (role) => (role === 'admin' ? 'primary' : 'info')
@@ -357,6 +444,87 @@ export default {
         ElMessage.success('已删除')
         await load()
       } catch { /* cancelled */ }
+    }
+
+    // ── 角色权限配置 ───────────────────
+    const permCatalogue = ref([])       // [{ key, label, group, description }]
+    const allRolePerms = ref([])        // [{ role, role_label, permissions, is_admin }]
+    const selectedRole = ref('')
+    const draftPerms = ref([])
+    const permsDirty = ref(false)
+    const permsLoading = ref(false)
+    const permSaving = ref(false)
+
+    const permGroups = computed(() => {
+      const groups = []
+      for (const p of permCatalogue.value) {
+        if (!groups.includes(p.group)) groups.push(p.group)
+      }
+      return groups
+    })
+
+    const permissionsInGroup = (group) =>
+      permCatalogue.value.filter((p) => p.group === group)
+
+    const permLabel = (key) =>
+      permCatalogue.value.find((p) => p.key === key)?.label || key
+
+    const selectedRoleLabel = computed(() => {
+      const r = allRolePerms.value.find((x) => x.role === selectedRole.value)
+      return r?.role_label || selectedRole.value
+    })
+
+    // 用户列表"菜单权限"列：按角色取权限（admin 显示"全部权限"）
+    const rolePerms = (role) => {
+      if (role === 'admin') return []
+      const r = allRolePerms.value.find((x) => x.role === role)
+      return r?.permissions || []
+    }
+
+    const loadPerms = async () => {
+      permsLoading.value = true
+      try {
+        const [catalogue, roleMap] = await Promise.all([
+          listPermissions(),
+          listAllRolePermissions(),
+        ])
+        permCatalogue.value = catalogue.permissions || []
+        allRolePerms.value = roleMap.roles || []
+      } catch {
+        ElMessage.error('加载角色权限失败')
+      } finally {
+        permsLoading.value = false
+      }
+    }
+
+    const selectRole = (role) => {
+      selectedRole.value = role
+      const r = allRolePerms.value.find((x) => x.role === role)
+      draftPerms.value = r ? [...r.permissions] : []
+      permsDirty.value = false
+    }
+
+    const openRolePerms = async (role) => {
+      // 从用户列表"权限"按钮进入：切到角色权限 Tab 并选中该角色
+      activeTab.value = 'role-perms'
+      await loadPerms()
+      if (role) selectRole(role)
+    }
+
+    const saveRolePerms = async () => {
+      if (!selectedRole.value || selectedRole.value === 'admin') return
+      permSaving.value = true
+      try {
+        const updated = await updateRolePermissions(selectedRole.value, draftPerms.value)
+        const idx = allRolePerms.value.findIndex((x) => x.role === updated.role)
+        if (idx >= 0) allRolePerms.value.splice(idx, 1, updated)
+        permsDirty.value = false
+        ElMessage.success('角色权限已保存，相关用户重新登录后生效')
+      } catch (e) {
+        ElMessage.error(e.response?.data?.detail || '保存失败')
+      } finally {
+        permSaving.value = false
+      }
     }
 
     // ── 密码重置申请 ───────────────────
@@ -448,6 +616,8 @@ export default {
 
     onMounted(() => {
       load()
+      // 加载角色→权限映射，供用户列表"菜单权限"列展示
+      loadPerms()
       // loadResets 仅 admin 才有权限，路由守卫已拦截非 admin 访问此页面
       // 但作为双重保护，此处也加角色判断
       try {
@@ -459,12 +629,25 @@ export default {
       }
     })
 
+    // 切到"角色权限"Tab 时，若尚未选中角色则默认选第一个
+    watch(activeTab, (val) => {
+      if (val === 'role-perms' && !selectedRole.value && allRolePerms.value.length) {
+        selectRole(allRolePerms.value[0].role)
+      }
+    })
+
     return {
       // tab
       activeTab,
       // users
       users, loading, saving, dialogVisible, isEdit, formRef, form, rules,
       load, openCreate, openEdit, submit, del, roleLabel, roleTag,
+      ROLES, ROLE_LABELS, hasPerm,
+      // role permissions
+      permCatalogue, allRolePerms, selectedRole, draftPerms, permsDirty,
+      permsLoading, permSaving, permGroups, selectedRoleLabel,
+      permissionsInGroup, permLabel, rolePerms, loadPerms, selectRole,
+      openRolePerms, saveRolePerms,
       // resets
       resetList, resetsLoading, resetFilter, pendingCount,
       currentReset, resetDialogVisible, resetSaving, resetResult,
@@ -473,7 +656,7 @@ export default {
       openResetDialog, resetDialogClosed, confirmReset, cancelReset, copyPassword,
       // icons
       Plus, User, Key, Refresh, CircleCheck, Clock,
-      Location, UserFilled, WarningFilled, InfoFilled, CopyDocument,
+      Location, UserFilled, WarningFilled, InfoFilled, CopyDocument, Lock,
     }
   },
 }
@@ -694,5 +877,154 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 4px;
+}
+
+/* ── 角色下拉提示 ─────────────────── */
+.role-perm-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+/* ── 用户列表"菜单权限"列 ───────────── */
+.perm-cell-all {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand-500, #409eff);
+}
+.perm-cell-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.perm-more {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+/* ── 角色权限配置布局 ─────────────── */
+.role-perm-layout {
+  display: flex;
+  gap: 16px;
+  min-height: 420px;
+  background: #fff;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.role-list {
+  width: 220px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--el-border-color-lighter);
+  background: #f8fafc;
+  padding: 12px 8px;
+}
+.role-list-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.5px;
+  padding: 4px 10px 10px;
+}
+.role-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin: 2px 0;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 13.5px;
+  color: #334155;
+  transition: background 0.15s, color 0.15s;
+}
+.role-list-item:hover { background: #eef2f7; }
+.role-list-item.is-active {
+  background: var(--brand-500, #409eff);
+  color: #fff;
+  font-weight: 600;
+}
+.role-list-item-name { flex: 1; }
+.role-list-item-badge,
+.role-list-item-count {
+  font-size: 11px;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+.role-list-item.is-active .role-list-item-badge,
+.role-list-item.is-active .role-list-item-count {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.role-perm-panel {
+  flex: 1;
+  min-width: 0;
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+.role-perm-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  margin-bottom: 8px;
+}
+.role-perm-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+  margin: 0 0 6px;
+}
+.role-perm-sub {
+  font-size: 12.5px;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.perm-group { margin-top: 18px; }
+.perm-group-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 10px;
+  padding-left: 2px;
+}
+.perm-checkbox {
+  display: flex;
+  align-items: center;
+  min-width: 180px;
+  margin-right: 24px;
+  margin-bottom: 10px;
+  height: auto;
+}
+.perm-desc {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+@media (max-width: 768px) {
+  .role-perm-layout { flex-direction: column; }
+  .role-list {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .role-list-title { width: 100%; }
+  .role-list-item { margin: 0; padding: 8px 10px; }
+  .perm-checkbox { min-width: 45%; margin-right: 0; }
 }
 </style>

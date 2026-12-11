@@ -3,7 +3,7 @@
 Enhanced with ``must_change_password`` support per the architecture design.
 """
 
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel
 
@@ -23,6 +23,8 @@ class UserOut(BaseModel):
     username: str
     role: Optional[str] = None
     must_change_password: bool = False
+    role_label: Optional[str] = None
+    permissions: List[str] = []
 
 
 class LoginRequest(BaseModel):

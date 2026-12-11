@@ -80,6 +80,10 @@ async def lifespan(app: FastAPI):
     ensure_evolutionary_columns(engine)
     with SessionLocal() as db:
         ensure_default_accounts(db)
+        # Seed default role→permission grants for roles that have no rows yet.
+        # Idempotent: never overwrites an administrator's customised config.
+        from backend.app.services.permission_service import seed_default_permissions
+        seed_default_permissions(db)
     yield
 
 
@@ -223,6 +227,10 @@ app.include_router(maintenance_export_router.router, prefix="/api/v1/maintenance
 
 from backend.app.api import manual as manual_router
 app.include_router(manual_router.router, prefix="/api/v1", tags=["manual"])
+
+# ── RBAC: Role-permission configuration (admin only) ──────────────────────
+from backend.app.api import permissions as permissions_router
+app.include_router(permissions_router.router, prefix="/api/v1", tags=["permissions"])
 
 
 @app.get("/")
