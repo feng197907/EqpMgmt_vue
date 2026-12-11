@@ -85,12 +85,12 @@ class RBACMiddleware(BaseHTTPMiddleware):
 
         auth_header = request.headers.get("authorization", "")
         if not auth_header.lower().startswith("bearer "):
-            return JSONResponse(status_code=401, content={"detail": "Not authenticated"})
+            return JSONResponse(status_code=401, content={"detail": "未登录或登录已失效"})
 
         try:
             payload = decode_token(auth_header.split(" ", 1)[1])
         except Exception:
-            return JSONResponse(status_code=401, content={"detail": "Invalid or expired token"})
+            return JSONResponse(status_code=401, content={"detail": "令牌无效或已过期"})
 
         role = payload.get("role")
 
@@ -120,7 +120,7 @@ class RBACMiddleware(BaseHTTPMiddleware):
                 "RBAC denied (static): user_id=%s role=%s path=%s required=%s",
                 payload.get("sub"), role, path, required_roles,
             )
-            return JSONResponse(status_code=403, content={"detail": "Insufficient permissions"})
+            return JSONResponse(status_code=403, content={"detail": "没有访问权限"})
 
         return await call_next(request)
 

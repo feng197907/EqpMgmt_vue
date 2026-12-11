@@ -284,7 +284,7 @@
               placeholder="留空自动生成随机密码"
               clearable
             />
-            <div class="reset-input-tip">至少 6 位，支持字母、数字、特殊字符</div>
+            <div class="reset-input-tip">{{ PASSWORD_HINT }}</div>
           </el-form-item>
         </el-form>
       </div>
@@ -342,6 +342,7 @@ import {
   listPermissions, listAllRolePermissions, updateRolePermissions
 } from '../api/permissions'
 import { ROLES, ROLE_LABELS, hasPerm } from '../utils/permissions'
+import { PASSWORD_HINT, validatePassword } from '../utils/passwordPolicy'
 import api from '../api/auth'
 
 export default {
@@ -369,8 +370,10 @@ export default {
         {
           validator: (_rule, value, cb) => {
             if (!isEdit.value && !value) cb(new Error('请输入密码'))
-            else if (value && value.length < 6) cb(new Error('密码至少6位'))
-            else cb()
+            else if (value) {
+              const msg = validatePassword(value)
+              msg ? cb(new Error(msg)) : cb()
+            } else cb()
           },
           trigger: 'blur',
         },
@@ -578,9 +581,12 @@ export default {
     }
 
     const confirmReset = async () => {
-      if (resetFormData.new_password && resetFormData.new_password.length < 6) {
-        ElMessage.warning('密码至少 6 位')
-        return
+      if (resetFormData.new_password) {
+        const msg = validatePassword(resetFormData.new_password)
+        if (msg) {
+          ElMessage.warning(msg)
+          return
+        }
       }
       resetSaving.value = true
       try {
@@ -643,6 +649,7 @@ export default {
       users, loading, saving, dialogVisible, isEdit, formRef, form, rules,
       load, openCreate, openEdit, submit, del, roleLabel, roleTag,
       ROLES, ROLE_LABELS, hasPerm,
+      PASSWORD_HINT, validatePassword,
       // role permissions
       permCatalogue, allRolePerms, selectedRole, draftPerms, permsDirty,
       permsLoading, permSaving, permGroups, selectedRoleLabel,

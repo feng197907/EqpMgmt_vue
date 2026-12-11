@@ -37,7 +37,7 @@ def get_request(db: Session, request_id: int) -> ApprovalRequest:
     """Return an approval request or raise ``ValueError``."""
     req = db.query(ApprovalRequest).filter(ApprovalRequest.id == request_id).first()
     if not req:
-        raise ValueError("Request not found")
+        raise ValueError("申请不存在")
     return req
 
 
@@ -62,7 +62,7 @@ def approve_request(db: Session, request_id: int, *, current_user: User) -> None
         .first()
     )
     if not step:
-        raise ValueError("No pending approval step")
+        raise ValueError("当前没有待处理的审批步骤")
 
     step.status = "approved"
     step.decided_by = current_user.username

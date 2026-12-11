@@ -69,22 +69,22 @@ def get_password_hash(password: str) -> str:
 
 
 def _validate_password_policy(password: str) -> None:
-    """Enforce the application password policy.
+    """校验密码复杂度（提示统一为中文）。
 
-    - Minimum length: ``settings.PASSWORD_MIN_LENGTH`` (default 8)
-    - At least one uppercase letter
-    - At least one lowercase letter
-    - At least one digit
+    - 最小长度：``settings.PASSWORD_MIN_LENGTH``（默认 8）
+    - 至少一个大写字母
+    - 至少一个小写字母
+    - 至少一个数字
     """
     min_len = settings.PASSWORD_MIN_LENGTH
-    if len(password) < min_len:
-        raise ValueError(f"Password must be at least {min_len} characters long")
-    if not re.search(r"[A-Z]", password):
-        raise ValueError("Password must contain at least one uppercase letter")
-    if not re.search(r"[a-z]", password):
-        raise ValueError("Password must contain at least one lowercase letter")
-    if not re.search(r"\d", password):
-        raise ValueError("Password must contain at least one digit")
+    if len(password or "") < min_len:
+        raise ValueError(f"密码长度不能少于 {min_len} 位")
+    if not re.search(r"[A-Z]", password or ""):
+        raise ValueError("密码必须包含至少一个大写字母")
+    if not re.search(r"[a-z]", password or ""):
+        raise ValueError("密码必须包含至少一个小写字母")
+    if not re.search(r"\d", password or ""):
+        raise ValueError("密码必须包含至少一个数字")
 
 
 # ── JWT Token Management ──────────────────────────────────────────────────

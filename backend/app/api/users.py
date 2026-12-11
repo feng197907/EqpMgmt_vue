@@ -46,7 +46,7 @@ def get_user(user_id: int, db: Session = Depends(get_db)):
     """Return a single user by ID."""
     user = user_service.get_user(db, user_id)
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=404, detail="用户不存在")
     return UserOut.model_validate(user)
 
 
@@ -79,6 +79,6 @@ def delete_user(user_id: int, db: Session = Depends(get_db), current_user: User 
         # 仅「用户不存在」是 404；业务护栏（禁止删自己 / 最后一个管理员）
         # 属于请求被拒绝，应返回 400。
         msg = str(exc)
-        code = 404 if msg == "User not found" else 400
+        code = 404 if msg == "用户不存在" else 400
         raise HTTPException(status_code=code, detail=msg)
     return None

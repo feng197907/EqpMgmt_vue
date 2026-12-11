@@ -35,7 +35,7 @@ def login(form_data: LoginRequest, db: Session = Depends(get_db)):
     """Authenticate a user and return JWT tokens."""
     user = authenticate_user(db, form_data.username, form_data.password)
     if not user:
-        raise HTTPException(status_code=400, detail="Incorrect username or password")
+        raise HTTPException(status_code=400, detail="用户名或密码错误")
     access_token = create_access_token({"sub": str(user.id), "role": user.role})
     refresh_token = create_refresh_token({"sub": str(user.id), "role": user.role})
     return TokenResponse(
@@ -50,24 +50,24 @@ def refresh_token(refresh_body: dict, db: Session = Depends(get_db)):
     """Exchange a valid refresh token for a new token pair."""
     token = refresh_body.get("refresh_token")
     if not token:
-        raise HTTPException(status_code=400, detail="Missing refresh_token")
+        raise HTTPException(status_code=400, detail="缺少刷新令牌")
     try:
         payload = decode_token(token)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token",
+            detail="令牌无效",
         )
     if not is_refresh_token(payload):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not a refresh token",
+            detail="不是刷新令牌",
         )
     user_id = int(payload.get("sub"))
     from backend.app.services import user_service
     user = user_service.get_user(db, user_id)
     if not user:
-        raise HTTPException(status_code=401, detail="User not found")
+        raise HTTPException(status_code=401, detail="用户不存在")
     access_token = create_access_token({"sub": str(user.id), "role": user.role})
     new_refresh = create_refresh_token({"sub": str(user.id), "role": user.role})
     return TokenResponse(

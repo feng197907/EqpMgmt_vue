@@ -132,7 +132,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
         content={
-            "detail": "Internal Server Error",
+            "detail": "服务器内部错误，请稍后重试或联系管理员",
             "error": str(exc),
             "trace_id": trace_id,
         },
@@ -153,7 +153,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(
         status_code=422,
         content={
-            "detail": "Validation Error",
+            "detail": "请求参数校验失败",
             "errors": exc.errors(),
             "trace_id": trace_id,
         },

@@ -26,7 +26,8 @@
           <el-input v-model="pwdForm.old_password" type="password" show-password placeholder="请输入原密码" />
         </el-form-item>
         <el-form-item label="新密码" prop="new_password">
-          <el-input v-model="pwdForm.new_password" type="password" show-password placeholder="请输入新密码(至少6位)" />
+          <el-input v-model="pwdForm.new_password" type="password" show-password :placeholder="`请输入新密码（${PASSWORD_HINT}）`" />
+          <div style="font-size:12px;color:#94a3b8;line-height:1.5;">{{ PASSWORD_HINT }}</div>
         </el-form-item>
         <el-form-item label="确认密码" prop="confirm_password">
           <el-input v-model="pwdForm.confirm_password" type="password" show-password placeholder="请再次输入新密码" />
@@ -43,6 +44,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../api/auth'
+import { PASSWORD_HINT, validatePassword } from '../utils/passwordPolicy'
 
 export default {
   setup() {
@@ -60,7 +62,13 @@ export default {
       old_password: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
       new_password: [
         { required: true, message: '请输入新密码', trigger: 'blur' },
-        { min: 6, message: '新密码至少6位', trigger: 'blur' },
+        {
+          validator: (rule, value, callback) => {
+            const msg = validatePassword(value)
+            msg ? callback(new Error(msg)) : callback()
+          },
+          trigger: 'blur',
+        },
       ],
       confirm_password: [
         { required: true, message: '请再次输入新密码', trigger: 'blur' },
@@ -139,6 +147,7 @@ export default {
     return {
       profileForm, profileFormRef, savingProfile,
       pwdForm, pwdFormRef, pwdRules, changingPwd,
+      PASSWORD_HINT, validatePassword,
       currentUser, roleLabel, roleTagType,
       saveProfile, changePassword,
     }

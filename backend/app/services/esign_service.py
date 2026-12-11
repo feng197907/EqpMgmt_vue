@@ -130,7 +130,7 @@ def create_signature(
     ).first()
     if existing:
         raise ValueError(
-            f"Signature with meaning '{sign_meaning}' already exists for "
+            f"该记录已存在含义为「{sign_meaning}」的签名（"
             f"{record_type}/{record_id}"
         )
 
@@ -187,9 +187,9 @@ def verify_signature(db: Session, signature_id: int) -> ElectronicSignature:
     """
     sig = db.query(ElectronicSignature).filter(ElectronicSignature.id == signature_id).first()
     if not sig:
-        raise ValueError("Signature not found")
+        raise ValueError("签名不存在")
     if sig.is_deleted:
-        raise ValueError("Signature has been deleted")
+        raise ValueError("签名已被删除")
     return sig
 
 
@@ -202,7 +202,7 @@ def soft_delete_signature(
     """Soft-delete an electronic signature (compliance: never hard-delete)."""
     sig = db.query(ElectronicSignature).filter(ElectronicSignature.id == signature_id).first()
     if not sig:
-        raise ValueError("Signature not found")
+        raise ValueError("签名不存在")
     sig.is_deleted = True
     log_action(
         db,

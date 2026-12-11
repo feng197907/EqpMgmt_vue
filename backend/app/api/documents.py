@@ -6,6 +6,7 @@ Legacy Flask imports have been removed.
 
 import os
 import csv
+import mimetypes
 from io import StringIO
 from typing import List, Optional
 
@@ -122,8 +123,12 @@ def download_document(doc_id: int, db: Session = Depends(get_db), current_user: 
     if not os.path.isabs(path):
         path = os.path.join(repo_root, path)
     if not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="File not found on disk")
-    return FileResponse(path, filename=doc.doc_name, media_type="application/octet-stream")
+        raise HTTPException(status_code=404, detail="文件不存在或已被删除")
+    # 历史数据的 doc_name 可能不带扩展名，这里按磁盘文件/文件头补齐，
+    # 否则浏览器会存成无后缀文件，本地打不开。
+    download_name = document_service.resolve_download_filename(doc.doc_name, path)
+    media_type = mimetypes.guess_type(download_name)[0] or "application/octet-stream"
+    return FileResponse(path, filename=download_name, media_type=media_type)
 
 
 @router.post("/{doc_id}/submit")
@@ -205,10 +210,12 @@ def download_document_version(
     if not os.path.isabs(path):
         path = os.path.join(repo_root, path)
     if not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="Version file not found on disk")
+        raise HTTPException(status_code=404, detail="版本文件不存在或已被删除")
 
     from backend.app.services.audit_service import log_action
     log_action(db, current_user.username, "download_doc_version", "document",
                version.document_id, f"下载历史版本 v{version.version}")
     db.commit()
-    return FileResponse(path, filename=f"{version.doc_name}", media_type="application/octet-stream")
+    download_name = document_service.resolve_download_filename(version.doc_name, path)
+    media_type = mimetypes.guess_type(download_name)[0] or "application/octet-stream"
+    return FileResponse(path, filename=download_name, media_type=media_type)

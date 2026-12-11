@@ -35,7 +35,7 @@ def get_reset_request(db: Session, request_id: int) -> PasswordResetRequest:
     """Return a password-reset request or raise ``ValueError``."""
     req = db.query(PasswordResetRequest).filter(PasswordResetRequest.id == request_id).first()
     if not req:
-        raise ValueError("Password reset request not found")
+        raise ValueError("密码重置申请不存在")
     return req
 
 
@@ -55,9 +55,9 @@ def create_reset_request(
     """
     target = db.query(User).filter(User.id == user_id).first()
     if not target:
-        raise ValueError("User not found")
+        raise ValueError("用户不存在")
     if target.status != "active":
-        raise ValueError("User is not active")
+        raise ValueError("用户已被停用")
 
     request = PasswordResetRequest(
         user_id=user_id,
@@ -97,11 +97,11 @@ def process_reset_request(
     """
     req = get_reset_request(db, request_id)
     if req.status != "pending":
-        raise ValueError("Request is not in pending status")
+        raise ValueError("该申请不在待处理状态")
 
     target = db.query(User).filter(User.id == req.user_id).first()
     if not target:
-        raise ValueError("Target user not found")
+        raise ValueError("目标用户不存在")
 
     if not new_password:
         new_password = generate_random_password()
@@ -134,7 +134,7 @@ def cancel_reset_request(
     """Cancel a pending password-reset request."""
     req = get_reset_request(db, request_id)
     if req.status != "pending":
-        raise ValueError("Only pending requests can be cancelled")
+        raise ValueError("只有待处理状态的申请可以取消")
     req.status = "cancelled"
     req.processed_by = current_user.username
     req.processed_at = datetime.utcnow()

@@ -46,11 +46,11 @@ def get_current_user(
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
+            detail="登录凭证无效，请重新登录",
         )
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
-        raise HTTPException(status_code=401, detail="User not found")
+        raise HTTPException(status_code=401, detail="用户不存在")
     return user
 
 
@@ -62,7 +62,7 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
     if getattr(current_user, "role", None) != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Administrator privileges required",
+            detail="需要管理员权限",
         )
     return current_user
 
@@ -91,7 +91,7 @@ def require_role(*allowed_roles: str) -> Depends:
     for role in allowed_roles:
         if role not in ROLES:
             raise ValueError(
-                f"Unknown role '{role}'. Valid roles: {', '.join(ROLES)}"
+                f"未知角色 {role}，可选角色：{', '.join(ROLES)}"
             )
 
     def _role_checker(
@@ -101,7 +101,7 @@ def require_role(*allowed_roles: str) -> Depends:
         if user_role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{user_role}' not permitted. Required: {', '.join(allowed_roles)}",
+                detail=f"角色 {user_role} 无权执行该操作，需要以下角色之一：{', '.join(allowed_roles)}",
             )
         return current_user
 

@@ -33,7 +33,7 @@ class TestLogin:
             json={"username": "admin_test", "password": "WrongPass@1"},
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert "Incorrect username or password" in resp.json()["detail"]
+        assert "用户名或密码错误" in resp.json()["detail"]
 
     def test_login_nonexistent_user(self, client):
         """Login with a non-existent user returns 400."""

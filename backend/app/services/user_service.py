@@ -114,7 +114,7 @@ def update_user(
     """Update an existing user.  Only non-None fields are modified."""
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
-        raise ValueError("User not found")
+        raise ValueError("用户不存在")
 
     before = {
         "username": user.username,
@@ -127,7 +127,7 @@ def update_user(
     if username is not None and username != user.username:
         existing = db.query(User).filter(User.username == username).first()
         if existing:
-            raise ValueError("Username already exists")
+            raise ValueError("用户名已存在")
         user.username = username
     if password is not None and password != "__KEEP__":
         user.password = get_password_hash(password)
@@ -175,7 +175,7 @@ def delete_user(
     """Hard-delete a user by ID."""
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
-        raise ValueError("User not found")
+        raise ValueError("用户不存在")
 
     # 安全护栏：禁止删除当前登录用户，否则该用户的 token 会立即全部失效，
     # 并把系统锁死在无管理员状态（验收中实测会引发后续请求连锁 401）。

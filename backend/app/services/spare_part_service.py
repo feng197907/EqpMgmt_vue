@@ -71,7 +71,7 @@ def get_spare_part(db: Session, part_id: int) -> SparePart:
     """Return a spare part or raise ``ValueError``."""
     part = db.query(SparePart).filter(SparePart.id == part_id).first()
     if not part:
-        raise ValueError("Spare part not found")
+        raise ValueError("备件不存在")
     return part
 
 
@@ -241,7 +241,7 @@ def consume_spare_part(
     """Record a consumption (usage) of a spare part."""
     part = get_spare_part(db, part_id)
     if part.current_stock < quantity:
-        raise ValueError(f"Stock insufficient: have {part.current_stock}, need {quantity}")
+        raise ValueError(f"库存不足：当前 {part.current_stock}，需要 {quantity}")
 
     part.current_stock -= quantity
     record = SparePartConsumption(
@@ -286,7 +286,7 @@ def resolve_alert(db: Session, alert_id: int, *, current_user: User) -> None:
     """Mark an alert as resolved."""
     alert = db.query(SparePartAlert).filter(SparePartAlert.id == alert_id).first()
     if not alert:
-        raise ValueError("Alert not found")
+        raise ValueError("预警记录不存在")
     alert.is_resolved = True
     alert.resolved_at = dt.datetime.now()
     log_action(db, current_user.username, "resolve_alert", "spare_part_alert", alert_id, "解决库存预警")

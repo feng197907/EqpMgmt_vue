@@ -357,7 +357,7 @@ def create_repair_record(
     """Create a repair record for a device."""
     _device_or_raise(db, device_id)
     if not content or not result:
-        raise ValueError("content and result are required")
+        raise ValueError("内容和结果不能为空")
 
     record = DeviceRepairRecord(
         device_id=device_id,
@@ -388,7 +388,7 @@ def delete_repair_record(
         DeviceRepairRecord.id == record_id, DeviceRepairRecord.device_id == device_id,
     ).first()
     if not record:
-        raise ValueError("Repair record not found")
+        raise ValueError("维修记录不存在")
     log_action(db, current_user.username, "delete_repair_record", "repair_record", record_id,
                "删除维修记录")
     db.delete(record)

@@ -37,7 +37,7 @@ def get_change_request(db: Session, request_id: int) -> DeviceStatusRequest:
     """Return a device status-change request or raise ``ValueError``."""
     req = db.query(DeviceStatusRequest).filter(DeviceStatusRequest.id == request_id).first()
     if not req:
-        raise ValueError("Change request not found")
+        raise ValueError("变更申请不存在")
     return req
 
 
@@ -55,7 +55,7 @@ def create_change_request(
     """Create a device status-change request."""
     device = db.query(Device).filter(Device.id == device_id, Device.is_deleted == False).first()
     if not device:
-        raise ValueError("Device not found")
+        raise ValueError("设备不存在")
 
     request = DeviceStatusRequest(
         device_id=device_id,
@@ -93,7 +93,7 @@ def approve_change_request(
     """Approve a device status-change request and update the device."""
     req = get_change_request(db, request_id)
     if req.status != "pending":
-        raise ValueError("Request is not in pending status")
+        raise ValueError("该申请不在待处理状态")
 
     req.status = "approved"
     req.decided_by = current_user.username
@@ -138,7 +138,7 @@ def reject_change_request(
     """Reject a device status-change request."""
     req = get_change_request(db, request_id)
     if req.status != "pending":
-        raise ValueError("Request is not in pending status")
+        raise ValueError("该申请不在待处理状态")
 
     req.status = "rejected"
     req.decided_by = current_user.username

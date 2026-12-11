@@ -20,7 +20,7 @@ def _get_device_or_raise(db: Session, device_id: int) -> Device:
     """Return an active (non-deleted) device or raise ``ValueError``."""
     device = db.query(Device).filter(Device.id == device_id, Device.is_deleted == False).first()
     if not device:
-        raise ValueError("Device not found")
+        raise ValueError("设备不存在")
     return device
 
 
@@ -52,7 +52,7 @@ def create_device(
     """Create a new device.  Raises ``ValueError`` if the code is duplicated."""
     existing = db.query(Device).filter(Device.device_code == device_code).first()
     if existing:
-        raise ValueError("Device code already exists")
+        raise ValueError("设备编码已存在")
 
     device = Device(
         device_code=device_code,
@@ -95,7 +95,7 @@ def update_device(
             .first()
         )
         if duplicate:
-            raise ValueError("Device code already exists")
+            raise ValueError("设备编码已存在")
         device.device_code = device_code
     if device_name is not None:
         device.device_name = device_name

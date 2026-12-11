@@ -77,9 +77,9 @@ def borrow_document(
     """Borrow a document.  Returns the enriched borrow-record dict."""
     doc = db.query(Document).filter(Document.id == doc_id, Document.is_deleted == False).first()
     if not doc:
-        raise ValueError("Document not found")
+        raise ValueError("文档不存在")
     if doc.status != "active":
-        raise ValueError("Only active documents can be borrowed")
+        raise ValueError("只有已生效的文档才能借阅")
 
     # Check for existing active borrow
     existing = (
@@ -88,14 +88,14 @@ def borrow_document(
         .first()
     )
     if existing:
-        raise ValueError("Document already borrowed")
+        raise ValueError("该文档已被借出")
 
     expected_date = None
     if expected_return_date:
         try:
             expected_date = date.fromisoformat(expected_return_date)
         except ValueError:
-            raise ValueError("Invalid date format")
+            raise ValueError("日期格式不正确")
 
     record = BorrowRecord(
         doc_id=doc_id,
@@ -118,9 +118,9 @@ def return_document(db: Session, record_id: int, *, current_user: User) -> None:
     """Return a borrowed document."""
     record = db.query(BorrowRecord).filter(BorrowRecord.id == record_id).first()
     if not record:
-        raise ValueError("Borrow record not found")
+        raise ValueError("借阅记录不存在")
     if record.status == "returned":
-        raise ValueError("Already returned")
+        raise ValueError("该借阅记录已归还")
     record.status = "returned"
     record.actual_return_date = date.today()
     log_action(db, current_user.username, "return_document", "borrow_record", record_id, "归还文档")
@@ -131,7 +131,7 @@ def delete_borrow_record(db: Session, record_id: int, *, current_user: User) -> 
     """Hard-delete a borrow record."""
     record = db.query(BorrowRecord).filter(BorrowRecord.id == record_id).first()
     if not record:
-        raise ValueError("Borrow record not found")
+        raise ValueError("借阅记录不存在")
     log_action(db, current_user.username, "delete_borrow_record", "borrow_record", record_id, "删除借阅记录")
     db.delete(record)
     db.commit()

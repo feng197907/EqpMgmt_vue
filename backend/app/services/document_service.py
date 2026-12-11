@@ -4,7 +4,10 @@ All database mutations go through this module so that audit logging is
 enforced consistently.
 """
 
+import io
 import os
+import re
+import zipfile
 from datetime import datetime
 from typing import Optional, List
 
@@ -19,6 +22,90 @@ from backend.app.services.audit_service import log_action
 # ── Helpers ────────────────────────────────────────────────────────────────
 
 _APPROVAL_STEPS = [{"role": "admin"}]
+
+# 合法扩展名：字母开头、总长 1~5（".pdf" / ".docx" / ".xlsx"）。
+# 用它过滤 "报告 1.0" 这类把版本号误判成扩展名的情况。
+_EXT_RE = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,4}$")
+
+
+def _repo_root() -> str:
+    """项目根目录（backend/app/services/xxx.py 往上 4 层）。"""
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+
+def _has_extension(name: str) -> bool:
+    return bool(_EXT_RE.search(name or ""))
+
+
+def _ext_from_path(path: str) -> str:
+    ext = os.path.splitext(path or "")[1]
+    return ext if ext and _EXT_RE.fullmatch(ext) else ""
+
+
+def _sniff_extension_bytes(data: bytes) -> str:
+    """按文件头字节判断真实类型。"""
+    head = data[:512]
+    if head.startswith(b"%PDF"):
+        return ".pdf"
+    if head.startswith(b"PK\x03\x04"):
+        # OOXML 本质是 zip，再看内部目录区分 docx/xlsx/pptx
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                members = zf.namelist()
+            if any(m.startswith("word/") for m in members):
+                return ".docx"
+            if any(m.startswith("xl/") for m in members):
+                return ".xlsx"
+            if any(m.startswith("ppt/") for m in members):
+                return ".pptx"
+        except Exception:
+            pass
+        return ".zip"
+    if head.startswith(b"\xd0\xcf\x11\xe0"):
+        return ".doc"     # 旧版 Office（OLE）
+    if head.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if head.startswith(b"BM"):
+        return ".bmp"
+    if head.startswith(b"Rar!\x1a\x07"):
+        return ".rar"
+    if head.startswith(b"7z\xbc\xaf\x27\x1c"):
+        return ".7z"
+    if head.startswith(b"\xef\xbb\xbf"):
+        return ".txt"     # 带 BOM 的文本
+    return ""
+
+
+def _sniff_extension(path: str) -> str:
+    """按磁盘文件内容判断真实类型，用于历史数据文件名缺后缀的场景。"""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return ""
+    return _sniff_extension_bytes(data)
+
+
+def resolve_download_filename(name: Optional[str], file_path: Optional[str] = None) -> str:
+    """返回带扩展名的下载文件名，避免浏览器存成无后缀打不开的文件。
+
+    历史数据里的 ``doc_name`` 可能不含扩展名（如「HPLC 年度校准报告」），
+    依次尝试：原文件名 → 磁盘路径上的扩展名 → 文件头嗅探。
+    """
+    base = (name or os.path.basename(file_path or "")).strip() or "document"
+    base = base.replace("/", "_").replace("\\", "_")
+    if _has_extension(base):
+        return base
+
+    abs_path = file_path or ""
+    if abs_path and not os.path.isabs(abs_path):
+        abs_path = os.path.join(_repo_root(), abs_path)
+    ext = _ext_from_path(file_path or "") or _sniff_extension(abs_path)
+    return f"{base}{ext}" if ext else base
 
 
 def _get_system_setting(db: Session, key: str, default: Optional[str] = None) -> Optional[str]:
@@ -108,7 +195,7 @@ def build_documents_zip(
                 skipped += 1
                 continue
             folder = DOC_TYPE_DIRS.get(doc.doc_type, doc.doc_type or "其他")
-            name = doc.doc_name or os.path.basename(path)
+            name = resolve_download_filename(doc.doc_name or os.path.basename(path), path)
             arc = f"{folder}/{name}"
             if arc in used_names:
                 stem, ext = os.path.splitext(name)
@@ -138,7 +225,7 @@ def get_document(db: Session, doc_id: int) -> Document:
     """Return a single document by ID."""
     doc = db.query(Document).filter(Document.id == doc_id, Document.is_deleted == False).first()
     if not doc:
-        raise ValueError("Document not found")
+        raise ValueError("文档不存在")
     return doc
 
 
@@ -167,6 +254,10 @@ def upload_document(
     os.makedirs(uploads_dir, exist_ok=True)
 
     safe_name = file_name.replace("..", ".").replace("/", "_").replace("\\", "_")
+    # 上传的文件名若没有扩展名（部分系统导出、手输文件名常见），
+    # 按文件内容补齐，避免后续下载变成无后缀文件。
+    if not _has_extension(safe_name):
+        safe_name = f"{safe_name}{_sniff_extension_bytes(file_content)}"
     stored_name = f"{doc_type}_{version}_{safe_name}"
     file_path = os.path.join(uploads_dir, stored_name)
     with open(file_path, "wb") as fh:
@@ -272,7 +363,7 @@ def submit_document(db: Session, doc_id: int, *, current_user: User) -> dict:
     """
     doc = get_document(db, doc_id)
     if doc.status != "draft":
-        raise ValueError("Document status does not allow submit")
+        raise ValueError("当前文档状态不允许提交审批")
 
     approval_enabled = _get_system_setting(db, "approval_enabled", "true")
     if approval_enabled != "true":
@@ -311,7 +402,7 @@ def delete_document(db: Session, doc_id: int, *, current_user: Optional[User] = 
     """Soft-delete a document."""
     doc = db.query(Document).filter(Document.id == doc_id).first()
     if not doc:
-        raise ValueError("Document not found")
+        raise ValueError("文档不存在")
     doc.is_deleted = True
 
     operator = current_user.username if current_user else "system"
@@ -332,7 +423,7 @@ def list_versions(db: Session, doc_id: int) -> List[DocumentVersion]:
     """
     doc = db.query(Document).filter(Document.id == doc_id).first()
     if not doc:
-        raise ValueError("Document not found")
+        raise ValueError("文档不存在")
     # Collect all snapshots for this document and its archived predecessors
     doc_ids = {doc_id}
     versions = db.query(DocumentVersion).filter(
@@ -345,7 +436,7 @@ def get_version(db: Session, version_id: int) -> DocumentVersion:
     """Return a single version snapshot by id."""
     version = db.query(DocumentVersion).filter(DocumentVersion.id == version_id).first()
     if not version:
-        raise ValueError("Version not found")
+        raise ValueError("版本不存在")
     return version
 
 
