@@ -462,12 +462,31 @@ export default {
 }
 
 @media (max-width: 768px) {
+  /* 卡片头：按钮组换到下一行，避免说明文字被挤成窄条 */
+  .settings-card__head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+  }
+  .notify-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  /* 设置行：允许换行，输入框 + 保存按钮整体落到第二行，避免被卡片裁切 */
   .setting-row {
+    flex-wrap: wrap;
     align-items: flex-start;
     padding: 14px;
-    gap: 12px;
+    gap: 10px;
   }
-  .setting-row__control { flex-shrink: 0; }
+  .setting-row__text { flex: 1 1 180px; }
+  .setting-row__control {
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   .setting-row__control .el-input { width: 140px !important; }
+  .notify-meta { padding: 10px 14px; }
 }
 </style>

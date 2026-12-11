@@ -627,5 +627,29 @@ export default {
   .status-list { padding: 4px 8px; }
   .status-row { padding: 10px 6px; }
   .status-meta { padding: 12px 14px 14px; }
+
+  /* KPI：窄屏改为「指标 2×2 + 趋势图整行」，避免图表被挤成一列细柱 */
+  .kpi-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 14px 14px;
+  }
+  .kpi-grid { gap: 10px; }
+  .kpi-tile { padding: 10px 12px; }
+  .kpi-label { font-size: 11.5px; }
+  .kpi-value { font-size: 20px; }
+  /* 金额较长时不再换行（¥ 与数字断成两行） */
+  .kpi-value { white-space: nowrap; }
+  .kpi-chart { padding: 10px 12px 12px; }
+  .kpi-chart__head { font-size: 12px; margin-bottom: 8px; }
+  .kpi-bar-track { height: 88px; }
+  .kpi-bars { gap: 6px; min-height: 88px; }
+  .kpi-bar-label { font-size: 10.5px; white-space: nowrap; }
+}
+
+/* 窄手机（≤480px）：6 根柱挤在一起，柱顶金额会互相压叠，改用标题栏的峰值 */
+@media (max-width: 480px) {
+  .kpi-bar-value { display: none; }
+  .kpi-bars { gap: 4px; }
 }
 </style>

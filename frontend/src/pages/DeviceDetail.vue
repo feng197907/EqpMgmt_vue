@@ -46,7 +46,7 @@
           <!-- 设备详情（概要） -->
           <el-tab-pane label="设备详情" name="detail">
             <div class="tab-pane-body">
-              <el-descriptions :column="3" border size="small" class="info-desc">
+              <el-descriptions :column="isNarrow ? 1 : 3" border size="small" class="info-desc">
                 <el-descriptions-item label="设备编码">{{ device.device_code }}</el-descriptions-item>
                 <el-descriptions-item label="设备名称">{{ device.device_name || '—' }}</el-descriptions-item>
                 <el-descriptions-item label="运行状态">{{ statusLabel(device.status) }}</el-descriptions-item>
@@ -165,7 +165,7 @@
                     clearable
                     placeholder="全部事件"
                     size="small"
-                    style="width: 240px;"
+                    class="timeline-filter"
                     @change="loadTimeline"
                   >
                     <el-option
@@ -446,6 +446,7 @@ import { getDeviceReliability } from '../api/reliability'
 import DocPreviewDialog from '../components/DocPreviewDialog.vue'
 import { buildDeviceQrPayload, downloadQrPng, makeQrDataUrl } from '../utils/deviceQr'
 import { DOC_CATEGORIES, normalizeDocType, docTypeLabel } from '../utils/docCategories'
+import { useMediaQuery } from '../utils/useMediaQuery'
 
 export default {
   name: 'DeviceDetail',
@@ -457,6 +458,8 @@ export default {
     const route = useRoute()
     const router = useRouter()
     const deviceId = Number(route.params.id)
+    // 窄屏下设备信息表改为单列，避免值与标签被挤成一字一行
+    const isNarrow = useMediaQuery('(max-width: 640px)')
 
     const device = ref(null)
     const loading = ref(false)
@@ -782,7 +785,7 @@ export default {
     })
 
     return {
-      device, loading, docsLoading, allDocs, expanded, activeTab,
+      device, loading, docsLoading, allDocs, expanded, activeTab, isNarrow,
       plans, plansLoading, historyRows, historyLoading, repairRows, repairLoading,
       categories, docsByType, totalDocs,
       uploadVisible, uploading, uploadRef, uploadFiles, uploadForm,
@@ -850,10 +853,19 @@ export default {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   margin: 2px 0 10px;
 }
-.pane-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
-.pane-head-right { display: flex; align-items: center; gap: 10px; }
+/* 标题不参与收缩：否则窄屏下会被右侧筛选器挤成一字一行 */
+.pane-title {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.pane-head-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.timeline-filter { width: 240px; }
 .pane-foot { margin-top: 10px; text-align: right; }
 .info-desc { margin: 2px 0 4px; }
 
@@ -940,6 +952,9 @@ export default {
 }
 @media (max-width: 640px) {
   .rel-summary { grid-template-columns: repeat(2, 1fr); }
+  .pane-head { flex-wrap: wrap; row-gap: 8px; }
+  .pane-head-right { width: 100%; flex-wrap: wrap; }
+  .timeline-filter { width: 100%; flex: 1 1 160px; }
 }
 
 .docs-section-head {
