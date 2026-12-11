@@ -115,6 +115,7 @@
 
     <!-- 新增/编辑弹窗 -->
     <el-dialog
+      class="device-dialog"
       v-model="dialogVisible"
       :title="isEdit ? '编辑设备' : '新增设备'"
       width="480px"
@@ -124,8 +125,26 @@
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="form-vertical">
         <el-row :gutter="16">
           <el-col :span="24">
-            <el-form-item label="设备编码" prop="device_code">
-              <el-input v-model="form.device_code" placeholder="请输入唯一编码" :disabled="isEdit" />
+            <el-form-item prop="device_code">
+              <template #label>
+                <div class="code-label-row">
+                  <span>设备编码</span>
+                  <el-button link type="primary" size="small" @click="scanVisible = true">
+                    <el-icon style="margin-right:3px;"><Camera /></el-icon>摄像头扫码
+                  </el-button>
+                </div>
+              </template>
+              <el-input
+                v-model="form.device_code"
+                placeholder="扫码枪扫描，或输入唯一编码"
+                :disabled="isEdit"
+                @input="onScanInput"
+                @keydown.enter="onScanGunKey"
+              />
+              <div class="scan-hint">
+                支持扫码枪直接扫描，也可用摄像头识别二维码/条码。二维码内容推荐：
+                <code>CODE=编码;NAME=名称;MODEL=型号;LOC=位置</code>
+              </div>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -163,6 +182,9 @@
       </template>
     </el-dialog>
 
+    <!-- 摄像头扫码（二维码 / 一维码） -->
+    <BarcodeScanner v-model="scanVisible" @decode="applyScanned" />
+
     <!-- 状态变更申请 -->
     <el-dialog v-model="changeDialogVisible" title="设备状态变更申请" width="480px">
       <p style="margin-top:0;color:#606266;">
@@ -191,19 +213,22 @@
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
-import { Plus, Search, Refresh, Edit, Delete, Monitor } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, Monitor, Camera } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listDevices, createDevice, updateDevice, deleteDevice } from '../api/devices'
 import { createDeviceChange } from '../api/device_changes'
+import BarcodeScanner from '../components/BarcodeScanner.vue'
+import { parseDeviceBarcode } from '../utils/barcode'
 
 export default {
   name: 'DevicesPage',
-  components: { Plus, Search, Refresh, Edit, Delete, Monitor },
+  components: { Plus, Search, Refresh, Edit, Delete, Monitor, Camera, BarcodeScanner },
   setup() {
     const devices = ref([])
     const loading = ref(false)
     const saving = ref(false)
     const dialogVisible = ref(false)
+    const scanVisible = ref(false)
     const isEdit = ref(false)
     const editId = ref(null)
     const formRef = ref(null)
@@ -294,6 +319,51 @@ export default {
       dialogVisible.value = true
     }
 
+    // ── 扫码：摄像头与扫码枪共用同一套内容解析 ─────────────
+    const SCAN_FIELD_LABELS = {
+      device_code: '设备编码', device_name: '设备名称',
+      model: '型号/规格', location: '存放位置',
+    }
+
+    const applyScanned = (text) => {
+      const parsed = parseDeviceBarcode(text)
+      const fields = { ...parsed.fields }
+      // 编辑时设备编码只读，扫码不覆盖它
+      if (isEdit.value) delete fields.device_code
+      const filled = Object.entries(fields).filter(([, value]) => value)
+      if (!filled.length) {
+        ElMessage.warning(isEdit.value ? '扫码结果是设备编码，编辑模式下编码不可修改' : '未识别到有效内容')
+        return
+      }
+      filled.forEach(([key, value]) => { form[key] = value })
+      ElMessage.success(`扫码已填入：${filled.map(([key]) => SCAN_FIELD_LABELS[key] || key).join('、')}`)
+    }
+
+    // 扫码枪 = 一批高速输入 + 回车结束。
+    // 用 input 事件而不是 keydown：扫码枪送中文时走 insertText，没有 keydown。
+    // 人工打字一般在 100ms/字以上，整批耗时远超 900ms，不会误判。
+    const gun = { active: false, startAt: 0, lastAt: 0, count: 0 }
+    const onScanInput = () => {
+      const now = Date.now()
+      if (!gun.active || now - gun.lastAt > 250) {
+        gun.active = true
+        gun.startAt = now
+        gun.count = 0
+      }
+      gun.lastAt = now
+      gun.count += 1
+    }
+    const onScanGunKey = (e) => {
+      const duration = gun.lastAt - gun.startAt
+      const captured = gun.active && gun.count >= 4 && duration <= 900 && Date.now() - gun.lastAt < 600
+      const text = e.target.value
+      gun.active = false
+      if (captured) {
+        e.preventDefault()
+        applyScanned(text)
+      }
+    }
+
     const submit = async () => {
       const valid = await formRef.value.validate().catch(() => false)
       if (!valid) return
@@ -369,11 +439,11 @@ export default {
 
     return {
       devices, loading, saving, filters,
-      dialogVisible, isEdit, editId, formRef, form, rules,
+      dialogVisible, scanVisible, isEdit, editId, formRef, form, rules,
       statusOptions, statusLabel, statusTagType,
       changeDialogVisible, changeSaving, changeDevice, changeForm,
-      Search,
-      load, openCreate, openEdit, submit, del, openChange, submitChange,
+      Search, onScanInput, onScanGunKey,
+      load, openCreate, openEdit, submit, del, openChange, submitChange, applyScanned,
     }
   },
 }
@@ -451,5 +521,48 @@ export default {
   font-size: 13px;
   color: var(--el-text-color-regular);
   padding-bottom: 4px;
+}
+
+/* 扫码入口 */
+.code-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.code-label-row .el-button {
+  height: 20px;
+  font-weight: 400;
+  font-size: 12px;
+}
+.scan-hint {
+  margin-top: 6px;
+  width: 100%;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #909399;
+}
+.scan-hint code {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: #f4f6fa;
+  color: #2d5be3;
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+</style>
+
+<!-- el-dialog 会 teleport 到 body，scoped 样式选不到，单独写全局规则 -->
+<style>
+@media (max-width: 640px) {
+  .device-dialog.el-dialog {
+    width: calc(100vw - 24px) !important;
+    margin: 12px auto !important;
+  }
 }
 </style>
