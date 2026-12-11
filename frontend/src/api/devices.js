@@ -25,6 +25,26 @@ export async function deleteDevice(id) {
   return res.data
 }
 
+/** 导出设备台账（XLSX，P2-6）：带表头样式与筛选。 */
+export async function exportDevices(params = {}) {
+  const res = await api.get('/api/v1/devices/export', {
+    params, responseType: 'blob',
+  })
+  const disposition = res.headers['content-disposition'] || ''
+  const match = disposition.match(/filename="?([^";]+)"?/i)
+  const filename = match ? match[1] : '设备台账.xlsx'
+  const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+  return filename
+}
+
 /** 下载设备导入模板（xlsx）。 */
 export async function downloadDeviceImportTemplate() {
   const res = await api.get('/api/v1/devices/import-template', {

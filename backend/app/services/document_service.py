@@ -118,15 +118,14 @@ def _get_system_setting(db: Session, key: str, default: Optional[str] = None) ->
 # ── CRUD ───────────────────────────────────────────────────────────────────
 
 
-def list_documents(
+def _document_query(
     db: Session,
     *,
     q: Optional[str] = None,
     device_id: Optional[int] = None,
     uploader: Optional[str] = None,
     doc_type: Optional[str] = None,
-) -> List[Document]:
-    """Return non-deleted documents, optionally filtered."""
+):
     qset = db.query(Document).filter(Document.is_deleted == False)
     if q:
         qset = qset.filter(Document.doc_name.ilike(f"%{q}%"))
@@ -136,7 +135,40 @@ def list_documents(
         qset = qset.filter(Document.doc_type == doc_type)
     if uploader:
         qset = qset.filter(Document.uploaded_by.ilike(f"%{uploader}%"))
-    return qset.order_by(Document.upload_time.desc()).all()
+    return qset.order_by(Document.upload_time.desc())
+
+
+def list_documents(
+    db: Session,
+    *,
+    q: Optional[str] = None,
+    device_id: Optional[int] = None,
+    uploader: Optional[str] = None,
+    doc_type: Optional[str] = None,
+) -> List[Document]:
+    """Return non-deleted documents, optionally filtered."""
+    return _document_query(
+        db, q=q, device_id=device_id, uploader=uploader, doc_type=doc_type,
+    ).all()
+
+
+def list_documents_page(
+    db: Session,
+    *,
+    q: Optional[str] = None,
+    device_id: Optional[int] = None,
+    uploader: Optional[str] = None,
+    doc_type: Optional[str] = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> tuple:
+    """分页返回文档（P2-1）。返回 ``(items, total)``。"""
+    query = _document_query(
+        db, q=q, device_id=device_id, uploader=uploader, doc_type=doc_type,
+    )
+    total = query.count()
+    items = query.offset((page - 1) * page_size).limit(page_size).all()
+    return items, total
 
 
 # 批量下载时 zip 内的分类目录名（与前端 docCategories.js 保持一致）
@@ -416,6 +448,57 @@ def download_document(db: Session, doc_id: int, *, current_user: Optional[User] 
                f"下载 {doc.doc_name} v{doc.version}")
     db.commit()
     return doc
+
+
+# 可在浏览器内直接预览的扩展名 → MIME 类型（P2-2）
+PREVIEWABLE_TYPES = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+    ".svg": "image/svg+xml",
+    ".txt": "text/plain; charset=utf-8",
+    ".log": "text/plain; charset=utf-8",
+    ".csv": "text/plain; charset=utf-8",
+    ".md": "text/plain; charset=utf-8",
+}
+
+
+def prepare_preview(
+    db: Session, doc_id: int, *, current_user: Optional[User] = None
+) -> tuple:
+    """校验预览权限并返回 ``(doc, absolute_path, media_type)``。
+
+    与下载权限一致（draft 仅上传者/管理员可见），但不累加下载次数。
+    不支持的格式抛 ``NotImplementedError``，由接口层转成 400。
+    """
+    doc = get_document(db, doc_id)
+    if doc.status not in {"active", "archived", "draft"}:
+        raise PermissionError("当前文档状态不允许预览")
+    if doc.status == "draft":
+        is_owner = current_user and (doc.uploaded_by == current_user.username)
+        is_admin = current_user and getattr(current_user, "role", None) in {"admin", "superadmin"}
+        if not (is_owner or is_admin):
+            raise PermissionError("草稿文档仅上传者或管理员可预览")
+
+    repo_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    )
+    path = doc.file_path
+    if not os.path.isabs(path):
+        path = os.path.join(repo_root, path)
+    if not os.path.exists(path):
+        raise ValueError("文件不存在或已被删除")
+
+    filename = resolve_download_filename(doc.doc_name, path)
+    ext = os.path.splitext(filename)[1].lower()
+    media_type = PREVIEWABLE_TYPES.get(ext)
+    if not media_type:
+        raise NotImplementedError("该格式暂不支持在线预览，请下载后查看")
+    return doc, path, media_type
 
 
 def submit_document(db: Session, doc_id: int, *, current_user: User) -> dict:

@@ -40,6 +40,67 @@
       </div>
     </div>
 
+    <!-- KPI：校准合格率 / 维护按时完成率 / 超期数 / 备件成本趋势（P2-4） -->
+    <section class="panel kpi-panel">
+      <header class="panel__head">
+        <h2 class="panel__title">质量与效率指标</h2>
+        <span class="panel__hint">近 12 个月口径 · 备件成本为近 6 个月</span>
+      </header>
+      <div class="kpi-body">
+        <div class="kpi-grid">
+          <div class="kpi-tile">
+            <span class="kpi-label">校准合格率</span>
+            <span class="kpi-value" :class="rateClass(kpi.calibration?.rate)">
+              {{ fmtRate(kpi.calibration?.rate) }}
+            </span>
+            <span class="kpi-foot">
+              合格 {{ kpi.calibration?.passed ?? 0 }} / 共 {{ kpi.calibration?.total ?? 0 }} 份记录
+            </span>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">维护按时完成率</span>
+            <span class="kpi-value" :class="rateClass(kpi.maintenance?.rate)">
+              {{ fmtRate(kpi.maintenance?.rate) }}
+            </span>
+            <span class="kpi-foot">
+              按时 {{ kpi.maintenance?.on_time ?? 0 }} / 有截止 {{ kpi.maintenance?.with_due ?? 0 }} 单
+            </span>
+          </div>
+          <div class="kpi-tile" role="button" tabindex="0" @click="$router.push('/work-orders')">
+            <span class="kpi-label">超期事项</span>
+            <span class="kpi-value" :class="{ 'kpi-value--danger': kpi.overdue?.total }">
+              {{ kpi.overdue?.total ?? 0 }}
+            </span>
+            <span class="kpi-foot">
+              工单 {{ kpi.overdue?.work_orders ?? 0 }} · 维护计划 {{ kpi.overdue?.maintenance_plans ?? 0 }}
+              · 校准 {{ kpi.overdue?.calibrations ?? 0 }}
+            </span>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">备件成本（近 6 个月）</span>
+            <span class="kpi-value">¥ {{ fmtMoney(kpi.spare_cost?.total) }}</span>
+            <span class="kpi-foot">月均 ¥ {{ fmtMoney((kpi.spare_cost?.total || 0) / (kpi.spare_cost?.months || 6)) }}</span>
+          </div>
+        </div>
+
+        <div class="kpi-chart">
+          <div class="kpi-chart__head">
+            <span>备件成本趋势</span>
+            <span class="kpi-chart__peak">峰值 ¥ {{ fmtMoney(kpi.spare_cost?.peak) }}</span>
+          </div>
+          <div class="kpi-bars">
+            <div v-for="item in kpi.spare_cost?.trend || []" :key="item.month" class="kpi-bar-col">
+              <span class="kpi-bar-value">¥{{ fmtMoney(item.amount) }}</span>
+              <div class="kpi-bar-track">
+                <div class="kpi-bar" :style="{ height: Math.max(item.ratio, item.amount ? 4 : 0) + '%' }" />
+              </div>
+              <span class="kpi-bar-label">{{ item.label }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 快捷操作 + 系统状态 -->
     <div class="dash-grid">
       <section class="panel">
@@ -164,6 +225,27 @@ export default {
       { path: '/audit-logs', label: '审计日志', desc: '操作留痕追溯', icon: List, tone: 'violet', perm: 'audit_logs' },
     ].filter((a) => hasPerm(a.perm)))
 
+    // ── KPI（P2-4） ────────────────────────────────────────
+    const kpi = ref({})
+    const fmtRate = (v) => (v == null ? '—' : `${Number(v).toFixed(1)}%`)
+    const fmtMoney = (v) => Number(v || 0).toLocaleString('zh-CN', {
+      minimumFractionDigits: 0, maximumFractionDigits: 0,
+    })
+    const rateClass = (v) => {
+      if (v == null) return ''
+      if (v < 90) return 'kpi-value--danger'
+      if (v < 97) return 'kpi-value--warning'
+      return 'kpi-value--ok'
+    }
+    const loadKpi = async () => {
+      try {
+        const res = await api.get('/api/v1/dashboard/kpi', { params: { days: 365, months: 6 } })
+        kpi.value = res.data || {}
+      } catch (e) {
+        kpi.value = {}
+      }
+    }
+
     const systemStatus = ref([
       { name: '设备管理模块', level: 'active', label: '正常' },
       { name: '文档审批流程', level: 'active', label: '正常' },
@@ -193,6 +275,8 @@ export default {
         pendingCount.value = (approvals.data || []).length
       } catch (e) { /* ignore */ }
 
+      loadKpi()
+
       try {
         const parts = await api.get('/api/v1/spare-parts/')
         lowStockCount.value = (parts.data || []).filter(
@@ -208,6 +292,7 @@ export default {
     return {
       deviceCount, docCount, pendingCount, lowStockCount,
       username, role, currentTime, statCards, quickActions, systemStatus,
+      kpi, fmtRate, fmtMoney, rateClass,
     }
   },
 }
@@ -239,6 +324,93 @@ export default {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
+
+/* ── KPI 面板（P2-4） ─────────────────────────── */
+.kpi-panel { margin-top: 16px; }
+.kpi-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px 20px 20px;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.kpi-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--gray-25, #FAFAFB);
+  cursor: default;
+}
+.kpi-tile[role="button"] { cursor: pointer; }
+.kpi-tile[role="button"]:hover { border-color: var(--brand-300, #BFD3FF); }
+.kpi-label { font-size: 12px; color: var(--text-muted); }
+.kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+}
+.kpi-value--ok { color: #067647; }
+.kpi-value--warning { color: #B54708; }
+.kpi-value--danger { color: #B42318; }
+.kpi-foot { font-size: 11.5px; color: var(--text-faint); line-height: 1.5; }
+
+.kpi-chart {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+.kpi-chart__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+.kpi-chart__peak { font-size: 11.5px; color: var(--text-faint); }
+.kpi-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex: 1;
+  min-height: 120px;
+}
+.kpi-bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.kpi-bar-value { font-size: 10.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.kpi-bar-track {
+  width: 100%;
+  height: 100px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--gray-50, #F9FAFB);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.kpi-bar {
+  width: 100%;
+  background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
+  border-radius: 4px 4px 0 0;
+  transition: height 0.3s ease;
+}
+.kpi-bar-label { font-size: 11px; color: var(--text-muted); }
 
 /* ── 面板 ─────────────────────────────────────── */
 .dash-grid {

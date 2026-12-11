@@ -27,6 +27,9 @@
             </div>
           </div>
           <div class="summary-actions">
+            <el-button @click="openQr">
+              <el-icon style="margin-right:4px;"><Grid /></el-icon>设备二维码
+            </el-button>
             <el-button type="primary" @click="goUpload">
               <el-icon style="margin-right:4px;"><Upload /></el-icon>上传文档
             </el-button>
@@ -146,6 +149,67 @@
                 </el-table-column>
                 <el-table-column prop="parts_used" label="使用备件" min-width="120" show-overflow-tooltip />
               </el-table>
+            </div>
+          </el-tab-pane>
+
+          <!-- 设备时间线（P2-5） -->
+          <el-tab-pane label="时间线" name="timeline">
+            <div class="tab-pane-body">
+              <div class="pane-head">
+                <span class="pane-title">设备时间线</span>
+                <div class="pane-head-right">
+                  <el-select
+                    v-model="timelineTypes"
+                    multiple
+                    collapse-tags
+                    clearable
+                    placeholder="全部事件"
+                    size="small"
+                    style="width: 240px;"
+                    @change="loadTimeline"
+                  >
+                    <el-option
+                      v-for="(label, key) in timeline.type_labels || {}"
+                      :key="key"
+                      :label="label"
+                      :value="key"
+                    />
+                  </el-select>
+                  <el-button size="small" :loading="timelineLoading" @click="loadTimeline">刷新</el-button>
+                </div>
+              </div>
+
+              <div v-if="!timelineLoading && !timelineEvents.length" class="timeline-empty">
+                暂无事件记录
+              </div>
+
+              <el-timeline v-else v-loading="timelineLoading" class="device-timeline">
+                <el-timeline-item
+                  v-for="event in timelineEvents"
+                  :key="`${event.type}-${event.ref_id}-${event.time}`"
+                  :timestamp="formatTime(event.time)"
+                  :type="timelineDotType(event.type)"
+                  placement="top"
+                >
+                  <div class="timeline-card">
+                    <div class="timeline-card__head">
+                      <el-tag size="small" effect="plain" :type="timelineDotType(event.type)">
+                        {{ event.type_label }}
+                      </el-tag>
+                      <span class="timeline-card__title">{{ event.title }}</span>
+                    </div>
+                    <div v-if="event.detail" class="timeline-card__detail">{{ event.detail }}</div>
+                    <div class="timeline-card__meta">
+                      <span v-if="event.actor">操作人 {{ event.actor }}</span>
+                      <span v-if="event.status">状态 {{ event.status }}</span>
+                    </div>
+                  </div>
+                </el-timeline-item>
+              </el-timeline>
+
+              <div v-if="timeline.total > timelineEvents.length" class="timeline-more">
+                仅显示最近 {{ timelineEvents.length }} 条，共 {{ timeline.total }} 条
+              </div>
             </div>
           </el-tab-pane>
 
@@ -273,9 +337,12 @@
                       · {{ formatTime(doc.upload_time) }}
                     </span>
                   </div>
-                  <el-button size="small" link type="primary" @click="downloadDoc(doc)">
-                    <el-icon style="margin-right:3px;"><Download /></el-icon>下载
-                  </el-button>
+                  <div class="doc-row-actions">
+                    <el-button size="small" link type="primary" @click="openPreview(doc)">预览</el-button>
+                    <el-button size="small" link type="primary" @click="downloadDoc(doc)">
+                      <el-icon style="margin-right:3px;"><Download /></el-icon>下载
+                    </el-button>
+                  </div>
                 </div>
                 <div class="category-add">
                   <el-button size="small" type="primary" plain @click="openUpload(cat)">
@@ -292,6 +359,27 @@
     <el-empty v-else-if="!loading" description="设备不存在或已被删除">
       <el-button type="primary" @click="$router.push('/devices')">返回设备列表</el-button>
     </el-empty>
+
+    <!-- 设备二维码（P2-3） -->
+    <el-dialog v-model="qrVisible" title="设备二维码" width="420px" align-center>
+      <div v-loading="qrLoading" class="qr-wrap">
+        <img v-if="qrDataUrl" :src="qrDataUrl" class="qr-image" alt="设备二维码" />
+        <p class="qr-tip">扫码后可自动填入设备编码、名称、型号与位置，适合现场贴标与巡检</p>
+        <code class="qr-payload">{{ qrPayload }}</code>
+      </div>
+      <template #footer>
+        <el-button @click="copyQrPayload">复制内容</el-button>
+        <el-button @click="downloadQr">下载 PNG</el-button>
+        <el-button type="primary" @click="qrVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 文档在线预览（P2-2） -->
+    <DocPreviewDialog
+      v-model="previewVisible"
+      :doc-id="previewDoc?.id"
+      :doc-name="previewDoc?.doc_name"
+    />
 
     <!-- 分类内上传文档：预填设备与文档类型 -->
     <el-dialog
@@ -346,21 +434,24 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   Box, Location, Upload, UploadFilled, Edit, Loading, ArrowDown, Download,
-  Document, Tools, Tickets, Reading, Files, ArrowLeft,
+  Document, Tools, Tickets, Reading, Files, ArrowLeft, Grid,
 } from '@element-plus/icons-vue'
+import api from '../api/auth'
 import { getDevice } from '../api/devices'
 import { listDocuments, downloadDocument, uploadDocument } from '../api/documents'
 import {
   listMaintenancePlans, listMaintenanceHistory, listRepairRecords,
 } from '../api/maintenance'
 import { getDeviceReliability } from '../api/reliability'
+import DocPreviewDialog from '../components/DocPreviewDialog.vue'
+import { buildDeviceQrPayload, downloadQrPng, makeQrDataUrl } from '../utils/deviceQr'
 import { DOC_CATEGORIES, normalizeDocType, docTypeLabel } from '../utils/docCategories'
 
 export default {
   name: 'DeviceDetail',
   components: {
     Box, Location, Upload, UploadFilled, Edit, Loading, ArrowDown, Download,
-    Document, Tools, Tickets, Reading, Files, ArrowLeft,
+    Document, Tools, Tickets, Reading, Files, ArrowLeft, Grid, DocPreviewDialog,
   },
   setup() {
     const route = useRoute()
@@ -493,13 +584,15 @@ export default {
         relLoading.value = false
       }
     }
-    const LOADERS = {
+    // 惰性取 loader，避免 const 声明顺序导致的 TDZ 引用错误
+    const loaderFor = (name) => ({
       maintenance: loadPlans, history: loadHistory, repair: loadRepairs,
-      reliability: loadReliability,
-    }
+      reliability: loadReliability, timeline: loadTimeline,
+    }[name])
     const onTabChange = (name) => {
-      if (!tabLoaded.value[name] && LOADERS[name]) {
-        LOADERS[name]()
+      const loader = loaderFor(name)
+      if (!tabLoaded.value[name] && loader) {
+        loader()
         tabLoaded.value[name] = true
       }
     }
@@ -511,6 +604,77 @@ export default {
 
     const toggleCategory = (key) => {
       expanded.value = expanded.value === key ? '' : key
+    }
+
+    // ── 设备二维码（P2-3） ──────────────────────────────────
+    const qrVisible = ref(false)
+    const qrLoading = ref(false)
+    const qrDataUrl = ref('')
+    const qrPayload = computed(() => buildDeviceQrPayload(device.value || {}))
+
+    const openQr = async () => {
+      qrVisible.value = true
+      qrLoading.value = true
+      try {
+        qrDataUrl.value = await makeQrDataUrl(qrPayload.value, { size: 360 })
+      } catch (e) {
+        qrDataUrl.value = ''
+        ElMessage.error('二维码生成失败')
+      } finally {
+        qrLoading.value = false
+      }
+    }
+    const copyQrPayload = async () => {
+      try {
+        await navigator.clipboard.writeText(qrPayload.value)
+        ElMessage.success('二维码内容已复制')
+      } catch (e) {
+        ElMessage.warning('浏览器不支持自动复制，请手动选择内容')
+      }
+    }
+    const downloadQr = async () => {
+      try {
+        await downloadQrPng(
+          qrPayload.value,
+          `设备二维码-${device.value?.device_code || deviceId}.png`,
+          { size: 720 },
+        )
+      } catch (e) {
+        ElMessage.error('下载失败')
+      }
+    }
+
+    // ── 设备时间线（P2-5） ──────────────────────────────────
+    const timeline = ref({ events: [], counts: {}, type_labels: {} })
+    const timelineEvents = computed(() => timeline.value.events || [])
+    const timelineLoading = ref(false)
+    const timelineTypes = ref([])
+    const timelineDotType = (type) => ({
+      document: 'primary', maintenance: 'success', repair: 'danger',
+      calibration: 'warning', work_order: 'primary', status_change: 'warning',
+      signature: 'info',
+    }[type] || 'info')
+    const loadTimeline = async () => {
+      timelineLoading.value = true
+      try {
+        const params = { limit: 200 }
+        if (timelineTypes.value.length) params.types = timelineTypes.value.join(',')
+        const res = await api.get(`/api/v1/devices/${deviceId}/timeline`, { params })
+        timeline.value = res.data || {}
+      } catch (e) {
+        timeline.value = { events: [], counts: {}, type_labels: {} }
+        ElMessage.error('加载设备时间线失败')
+      } finally {
+        timelineLoading.value = false
+      }
+    }
+
+    // ── 文档在线预览（P2-2） ────────────────────────────────
+    const previewVisible = ref(false)
+    const previewDoc = ref(null)
+    const openPreview = (doc) => {
+      previewDoc.value = doc
+      previewVisible.value = true
     }
 
     const downloadDoc = async (doc) => {
@@ -611,7 +775,7 @@ export default {
       const tab = String(route.query.tab || '')
       const days = Number(route.query.days || 0)
       if ([30, 90, 180, 365].includes(days)) relDays.value = days
-      if (tab && tab !== 'detail' && LOADERS[tab]) {
+      if (tab && tab !== 'detail' && loaderFor(tab)) {
         activeTab.value = tab
         onTabChange(tab)
       }
@@ -628,6 +792,9 @@ export default {
       docTypeLabel, iconFor, toggleCategory, downloadDoc,
       loadPlans, loadHistory, loadRepairs, onTabChange,
       openUpload, submitUpload, goUpload, goEdit, goBack, goMaintenance,
+      previewVisible, previewDoc, openPreview,
+      qrVisible, qrLoading, qrDataUrl, qrPayload, openQr, copyQrPayload, downloadQr,
+      timeline, timelineEvents, timelineLoading, timelineTypes, timelineDotType, loadTimeline,
     }
   },
 }
@@ -718,6 +885,55 @@ export default {
   color: var(--el-text-color-secondary, #667085);
 }
 .rel-category-table { max-width: 560px; }
+
+.doc-row-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+/* 设备时间线（P2-5） */
+.device-timeline {
+  padding: 4px 6px 0;
+  max-height: 620px;
+  overflow: auto;
+}
+.timeline-card {
+  border: 1px solid #EAECF0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.timeline-card__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.timeline-card__title { font-size: 13.5px; font-weight: 600; color: #101828; }
+.timeline-card__detail { margin-top: 4px; font-size: 12.5px; color: #475467; line-height: 1.6; }
+.timeline-card__meta {
+  margin-top: 6px;
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: #98A2B3;
+}
+.timeline-empty {
+  padding: 40px;
+  text-align: center;
+  font-size: 13px;
+  color: #98A2B3;
+}
+.timeline-more { margin-top: 10px; font-size: 12px; color: #98A2B3; text-align: center; }
+
+/* 设备二维码（P2-3） */
+.qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.qr-image { width: 260px; height: 260px; border: 1px solid #EAECF0; border-radius: 8px; }
+.qr-tip { margin: 0; font-size: 12.5px; color: #667085; text-align: center; line-height: 1.6; }
+.qr-payload {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  background: #F9FAFB;
+  border: 1px solid #EAECF0;
+  border-radius: 6px;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  color: #344054;
+  word-break: break-all;
+}
 
 @media (max-width: 1100px) {
   .rel-summary { grid-template-columns: repeat(3, 1fr); }

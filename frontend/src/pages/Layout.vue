@@ -268,7 +268,7 @@ export default {
   name: 'AppLayout',
   components: {
     HomeFilled, Document, Upload, Check, Tools, Monitor,
-    User, Box, Reading, Search, List, Setting, UserFilled,
+    User, Box, Reading, Search, List, Setting, UserFilled, Odometer, Tickets,
     Fold, Expand, SwitchButton, Bell, EditPen, Close
   },
   setup() {

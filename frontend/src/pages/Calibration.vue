@@ -9,6 +9,7 @@
         <el-button @click="load" :loading="loading">
           <el-icon><Refresh /></el-icon>
         </el-button>
+        <el-button :loading="exporting" @click="doExport">导出 Excel</el-button>
         <el-button @click="openWithoutProfile">
           <el-icon style="margin-right:4px;"><Plus /></el-icon>未建档设备
         </el-button>
@@ -324,6 +325,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import api from '../api/auth'
 import {
   createCalibrationRecord,
   getCalibrationProfile,
@@ -340,6 +342,38 @@ export default {
     const rows = ref([])
     const withoutProfile = ref([])
     const loading = ref(false)
+    // 导出 Excel（P2-6）
+    const exporting = ref(false)
+    const doExport = async () => {
+      exporting.value = true
+      try {
+        const params = {}
+        if (keyword.value) params.q = keyword.value
+        if (onlyDue.value) params.due_days = 30
+        const res = await api.get('/api/v1/calibration/profiles/export', {
+          params, responseType: 'blob',
+        })
+        const disposition = res.headers['content-disposition'] || ''
+        const match = disposition.match(/filename="?([^";]+)"?/i)
+        const filename = match ? match[1] : '校准档案.xlsx'
+        const blob = new Blob([res.data], {
+          type: res.headers['content-type'] || 'application/octet-stream',
+        })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = filename
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+        URL.revokeObjectURL(url)
+        ElMessage.success('导出成功')
+      } catch (e) {
+        ElMessage.error('导出失败，请稍后重试')
+      } finally {
+        exporting.value = false
+      }
+    }
     const keyword = ref('')
     const onlyDue = ref(false)
 
@@ -556,7 +590,7 @@ export default {
     onMounted(load)
 
     return {
-      rows, withoutProfile, loading, keyword, onlyDue, Search,
+      rows, withoutProfile, loading, keyword, onlyDue, Search, exporting, doExport,
       dueSoonCount, overdueCount, dueState, resultType,
       profileVisible, profileSaving, profileDevice, profileForm,
       recordsVisible, recordsLoading, recordSaving, recordDevice, records,

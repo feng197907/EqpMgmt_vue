@@ -10,7 +10,7 @@ import mimetypes
 from io import StringIO
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from sqlalchemy.orm import Session
 
@@ -27,18 +27,35 @@ from backend.app.services import document_service
 router = APIRouter()
 
 
-@router.get("/", response_model=List[DocumentOut])
+@router.get("/")
 def list_documents(
     q: Optional[str] = None,
     device_id: Optional[int] = None,
     uploader: Optional[str] = None,
     doc_type: Optional[str] = None,
+    page: Optional[int] = Query(None, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
-    """Return non-deleted documents with optional filters."""
-    return document_service.list_documents(
-        db, q=q, device_id=device_id, uploader=uploader, doc_type=doc_type
+    """Return non-deleted documents with optional filters.
+
+    不传 ``page`` 返回数组（设备详情、批量下载等内部调用）；
+    传 ``page`` 返回 ``{items, total, page, page_size}`` 供列表页分页（P2-1）。
+    """
+    if page is None:
+        return document_service.list_documents(
+            db, q=q, device_id=device_id, uploader=uploader, doc_type=doc_type
+        )
+    items, total = document_service.list_documents_page(
+        db, q=q, device_id=device_id, uploader=uploader, doc_type=doc_type,
+        page=page, page_size=page_size,
     )
+    return {
+        "items": [DocumentOut.model_validate(item) for item in items],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
 
 
 # 用 Starlette 的 int 转换器：/export 等静态路径不会被当成 doc_id 解析。
@@ -158,6 +175,39 @@ def download_document(doc_id: int, db: Session = Depends(get_db), current_user: 
     return FileResponse(path, filename=download_name, media_type=media_type)
 
 
+@router.get("/{doc_id}/preview")
+def preview_document(
+    doc_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    """在线预览文档（P2-2）：PDF / 图片 / 纯文本内联返回。
+
+    不累加下载次数；不支持的格式返回 400，由前端提示下载查看。
+    """
+    try:
+        doc, path, media_type = document_service.prepare_preview(
+            db, doc_id, current_user=current_user
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    from urllib.parse import quote
+
+    filename = document_service.resolve_download_filename(doc.doc_name, path)
+    disposition = f"inline; filename=preview; filename*=UTF-8''{quote(filename)}"
+    from backend.app.services.audit_service import log_action
+    log_action(db, current_user.username, "preview_document", "document", doc.id, "在线预览文档")
+    db.commit()
+    return FileResponse(
+        path,
+        media_type=media_type,
+        headers={"Content-Disposition": disposition},
+    )
+
+
 @router.post("/{doc_id}/submit")
 def submit_document(
     doc_id: int,
@@ -186,25 +236,49 @@ def delete_document(doc_id: int, db: Session = Depends(get_db), current_user: Us
 def export_documents(
     q: Optional[str] = None,
     device_id: Optional[int] = None,
+    doc_type: Optional[str] = None,
+    uploader: Optional[str] = None,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Export documents as a CSV stream."""
-    rows = document_service.list_documents(db, q=q, device_id=device_id)
+    """导出文档清单为 XLSX（P2-6：统一格式，带表头样式、冻结首行与筛选）。"""
+    from backend.app.services.audit_service import log_action
+    from backend.app.utils.excel_export import export_to_excel_bytes
 
-    def iter_csv():
-        sio = StringIO()
-        writer = csv.writer(sio)
-        writer.writerow(["device_id", "doc_name", "doc_type", "version", "status", "uploaded_by", "upload_time"])
-        yield sio.getvalue()
-        sio.seek(0)
-        sio.truncate(0)
-        for r in rows:
-            writer.writerow([r.device_id, r.doc_name, r.doc_type, r.version, r.status, r.uploaded_by, r.upload_time or ""])
-            yield sio.getvalue()
-            sio.seek(0)
-            sio.truncate(0)
-
-    return StreamingResponse(iter_csv(), media_type="text/csv")
+    rows = document_service.list_documents(
+        db, q=q, device_id=device_id, doc_type=doc_type, uploader=uploader,
+    )
+    doc_type_labels = {
+        "manual": "手册", "calibration": "校准记录", "certificate": "证书",
+        "drawing": "图纸", "urs": "URS", "sop": "SOP规程", "iq": "IQ验证",
+        "oq": "OQ验证", "pq": "PQ验证", "history": "设备履历表",
+        "maintenance": "维护记录", "repair": "维修记录", "book": "手册", "other": "其他",
+    }
+    status_labels = {
+        "draft": "草稿", "pending": "待审批", "active": "已生效", "archived": "已归档",
+    }
+    headers = ["文档ID", "设备ID", "文档名称", "类型", "版本", "状态",
+               "上传者", "上传时间", "下载次数", "复审周期(天)", "下次复审", "备注"]
+    widths = [10, 10, 32, 12, 10, 12, 14, 20, 12, 14, 14, 30]
+    data = [
+        [d.id, d.device_id, d.doc_name, doc_type_labels.get(d.doc_type, d.doc_type),
+         d.version, status_labels.get(d.status, d.status), d.uploaded_by,
+         d.upload_time.strftime("%Y-%m-%d %H:%M") if d.upload_time else "",
+         d.download_count or 0, d.review_cycle_days,
+         d.next_review_date.isoformat() if d.next_review_date else "", d.remarks]
+        for d in rows
+    ]
+    content, filename = export_to_excel_bytes(
+        "documents", "文档清单", headers, data, widths,
+    )
+    log_action(db, current_user.username, "export_documents", "document", None,
+               f"导出文档清单，共 {len(rows)} 条")
+    db.commit()
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/{doc_id}/versions", response_model=List[DocumentVersionOut])

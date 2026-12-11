@@ -43,3 +43,16 @@ def due_maintenance(
         "items": reminders["calibration"] + reminders["maintenance"],
         "summary": reminders["summary"],
     }
+
+
+@router.get("/kpi")
+def dashboard_kpi(
+    days: int = 365,
+    months: int = 6,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """KPI 指标（P2-4）：校准合格率、维护按时完成率、超期数、备件成本趋势。"""
+    from backend.app.services import kpi_service
+
+    return kpi_service.get_kpi(db, days=days, months=months)

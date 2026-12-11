@@ -69,12 +69,45 @@ def _get_device_or_raise(db: Session, device_id: int) -> Device:
 # ── CRUD ───────────────────────────────────────────────────────────────────
 
 
-def list_devices(db: Session, *, show_inactive: bool = False) -> List[Device]:
+def list_devices(
+    db: Session, *, show_inactive: bool = False, keyword: Optional[str] = None,
+) -> List[Device]:
     """Return all non-deleted devices, optionally including inactive ones."""
+    return _device_query(db, show_inactive=show_inactive, keyword=keyword).all()
+
+
+def _device_query(
+    db: Session, *, show_inactive: bool = False, keyword: Optional[str] = None,
+):
+    from sqlalchemy import or_
+
     q = db.query(Device).filter(Device.is_deleted == False)
     if not show_inactive:
         q = q.filter(Device.status == "active")
-    return q.all()
+    if keyword:
+        like = f"%{keyword.strip()}%"
+        q = q.filter(or_(
+            Device.device_code.ilike(like),
+            Device.device_name.ilike(like),
+            Device.model.ilike(like),
+            Device.location.ilike(like),
+        ))
+    return q.order_by(Device.device_code)
+
+
+def list_devices_page(
+    db: Session,
+    *,
+    show_inactive: bool = False,
+    keyword: Optional[str] = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> tuple:
+    """分页返回设备（P2-1）。返回 ``(items, total)``。"""
+    query = _device_query(db, show_inactive=show_inactive, keyword=keyword)
+    total = query.count()
+    items = query.offset((page - 1) * page_size).limit(page_size).all()
+    return items, total
 
 
 def get_device(db: Session, device_id: int) -> Device:

@@ -3,7 +3,7 @@
 All business logic is delegated to :mod:`backend.app.services.device_service`.
 """
 
-from typing import List
+from typing import List, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -18,10 +18,80 @@ from backend.app.services import device_service
 router = APIRouter()
 
 
-@router.get("/", response_model=List[DeviceOut])
-def list_devices(show_inactive: bool = False, db: Session = Depends(get_db)):
-    """Return all non-deleted devices."""
-    return device_service.list_devices(db, show_inactive=show_inactive)
+@router.get("/")
+def list_devices(
+    show_inactive: bool = False,
+    keyword: Optional[str] = None,
+    page: Optional[int] = Query(None, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """设备列表。
+
+    不传 ``page`` 时保持原行为返回数组（下拉框、工单等内部调用依赖）；
+    传 ``page`` 时返回 ``{items, total, page, page_size}``，供列表页分页（P2-1）。
+    """
+    if page is None:
+        return device_service.list_devices(
+            db, show_inactive=show_inactive, keyword=keyword,
+        )
+    items, total = device_service.list_devices_page(
+        db,
+        show_inactive=show_inactive,
+        keyword=keyword,
+        page=page,
+        page_size=page_size,
+    )
+    return {
+        "items": [DeviceOut.model_validate(item) for item in items],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.get("/export")
+def export_devices(
+    show_inactive: bool = True,
+    keyword: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """导出设备台账为 XLSX（P2-6：统一格式，带表头样式、冻结首行与筛选）。"""
+    from backend.app.services.audit_service import log_action
+    from backend.app.utils.excel_export import export_to_excel_bytes
+
+    devices = device_service.list_devices(
+        db, show_inactive=show_inactive, keyword=keyword,
+    )
+    headers = [
+        "设备编码", "设备名称", "型号/规格", "存放位置", "状态", "出厂序列号",
+        "制造商", "供应商", "固定资产编号", "使用部门", "产线/车间", "关键性分级",
+        "投运日期", "保修到期", "设备责任人", "验证状态",
+    ]
+    widths = [16, 24, 18, 18, 12, 18, 20, 20, 18, 16, 16, 12, 14, 14, 14, 14]
+    status_labels = {
+        "active": "运行中", "maintenance": "维护中", "inactive": "停用", "retired": "报废",
+        "debug": "调试", "standby": "待机", "repair": "维修",
+    }
+    data = [
+        [d.device_code, d.device_name, d.model, d.location,
+         status_labels.get(d.status, d.status), d.serial_no, d.manufacturer,
+         d.supplier, d.asset_no, d.department, d.production_line, d.criticality,
+         d.commission_date, d.warranty_until, d.owner, d.validation_status]
+        for d in devices
+    ]
+    content, filename = export_to_excel_bytes(
+        "devices", "设备台账", headers, data, widths,
+    )
+    log_action(db, current_user.username, "export_devices", "device", None,
+               f"导出设备台账，共 {len(devices)} 台")
+    db.commit()
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ── Excel 批量导入（P1-6） ────────────────────────────────────
@@ -59,6 +129,29 @@ def import_devices(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/{device_id}/timeline")
+def device_timeline(
+    device_id: int,
+    limit: int = Query(200, ge=1, le=500),
+    types: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """设备时间线（P2-5）：汇总文档 / 维护 / 维修 / 校准 / 工单 / 变更 / 签名。
+
+    ``types`` 为逗号分隔的事件类型，用于前端筛选。
+    """
+    from backend.app.services import device_timeline_service
+
+    type_filter = [t for t in (types or "").split(",") if t] or None
+    try:
+        return device_timeline_service.get_timeline(
+            db, device_id, limit=limit, types=type_filter
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.get("/{device_id}", response_model=DeviceOut)

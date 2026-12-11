@@ -4,11 +4,17 @@
     <div class="page-header">
       <div class="page-header-left">
         <h1 class="page-title">设备管理</h1>
-        <p class="page-subtitle">共 <strong>{{ devices.length }}</strong> 台设备</p>
+        <p class="page-subtitle">共 <strong>{{ total }}</strong> 台设备</p>
       </div>
       <div class="page-header-right">
         <el-button @click="openImport">
           <el-icon style="margin-right:4px;"><Upload /></el-icon>批量导入
+        </el-button>
+        <el-button @click="openLabelPrint">
+          <el-icon style="margin-right:4px;"><Grid /></el-icon>批量打印贴标
+        </el-button>
+        <el-button :loading="exporting" @click="doExport">
+          导出 Excel
         </el-button>
         <el-button type="primary" @click="openCreate">
           <el-icon style="margin-right:4px;"><Plus /></el-icon>新增设备
@@ -25,13 +31,13 @@
           placeholder="搜索设备编码或名称"
           clearable
           :prefix-icon="Search"
-          @keyup.enter="load"
-          @clear="load"
+          @keyup.enter="search"
+          @clear="search"
         />
         <el-checkbox
           v-model="filters.showInactive"
           class="filter-check"
-          @change="load"
+          @change="search"
         >
           包含已停用设备
         </el-checkbox>
@@ -46,12 +52,15 @@
     <!-- 设备表格 -->
     <el-card class="table-card" :body-style="{ padding: 0 }">
       <el-table
+        ref="tableRef"
         :data="devices"
         v-loading="loading"
         row-class-name="table-row"
         style="width: 100%;"
         header-cell-class-name="table-header-cell"
+        @selection-change="onSelectionChange"
       >
+        <el-table-column type="selection" width="46" align="center" />
         <el-table-column prop="id" label="ID" width="72" align="center">
           <template #default="{ row }">
             <span class="row-id">#{{ row.id }}</span>
@@ -118,6 +127,20 @@
           </div>
         </template>
       </el-table>
+
+      <!-- 分页（P2-1） -->
+      <div v-if="total > pageSize" class="pagination-bar">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="load"
+          @size-change="onSizeChange"
+        />
+      </div>
     </el-card>
 
     <!-- 新增/编辑弹窗 -->
@@ -342,6 +365,68 @@
       </template>
     </el-dialog>
 
+    <!-- 批量打印设备标签（P2-3） -->
+    <el-dialog
+      v-model="labelVisible"
+      title="批量打印设备标签"
+      width="640px"
+      :close-on-click-modal="false"
+      class="label-dialog"
+    >
+      <div class="label-preview">
+        <div class="label-preview__head">
+          <span>本次将生成 <strong>{{ labelTargets.length }}</strong> 张标签</span>
+          <span v-if="labelTooMany" class="label-warn">单次最多 120 张，请减少选择</span>
+        </div>
+        <div class="label-list">
+          <span v-for="d in labelTargets.slice(0, 40)" :key="d.id" class="label-chip">
+            {{ d.device_code }}
+          </span>
+          <span v-if="labelTargets.length > 40" class="label-chip label-chip--more">
+            等 {{ labelTargets.length }} 台
+          </span>
+          <span v-if="!labelTargets.length" class="label-chip label-chip--more">
+            当前无设备可打印
+          </span>
+        </div>
+      </div>
+
+      <el-form label-width="96px" style="margin-top:16px;">
+        <el-form-item label="打印范围">
+          <el-radio-group v-model="labelScope">
+            <el-radio value="selected" :disabled="!selectedDevices.length">
+              已选 {{ selectedDevices.length }} 台
+            </el-radio>
+            <el-radio value="page">当前页 {{ devices.length }} 台</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="每行张数">
+          <el-radio-group v-model="labelColumns">
+            <el-radio :value="2">2 列</el-radio>
+            <el-radio :value="3">3 列</el-radio>
+            <el-radio :value="4">4 列</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+
+      <p class="label-hint">
+        标签含设备二维码（内容 <code>CODE=…;NAME=…;MODEL=…;LOC=…</code>），可用系统内扫码功能直接定位设备。
+        点击「打印」会打开 A4 排版预览页，在浏览器打印对话框中即可打印或另存为 PDF。
+      </p>
+
+      <template #footer>
+        <el-button @click="labelVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="labelPrinting"
+          :disabled="labelTooMany || !labelTargets.length"
+          @click="doPrintLabels"
+        >
+          打印
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- 摄像头扫码（二维码 / 一维码） -->
     <BarcodeScanner v-model="scanVisible" @decode="applyScanned" />
 
@@ -372,12 +457,13 @@
 </template>
 
 <script>
-import { ref, reactive, onMounted } from 'vue'
+import { computed, ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus, Search, Refresh, Edit, Delete, Monitor, Upload } from '@element-plus/icons-vue'
+import { Plus, Search, Refresh, Edit, Delete, Monitor, Upload, Grid } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listDevices,
+  exportDevices,
   createDevice,
   updateDevice,
   deleteDevice,
@@ -386,11 +472,12 @@ import {
 } from '../api/devices'
 import { createDeviceChange } from '../api/device_changes'
 import BarcodeScanner from '../components/BarcodeScanner.vue'
+import { buildDeviceQrPayload, makeQrDataUrl, printDeviceLabels } from '../utils/deviceQr'
 import { parseDeviceBarcode } from '../utils/barcode'
 
 export default {
   name: 'DevicesPage',
-  components: { Plus, Search, Refresh, Edit, Delete, Monitor, Upload, BarcodeScanner },
+  components: { Plus, Search, Refresh, Edit, Delete, Monitor, Upload, BarcodeScanner, Grid },
   setup() {
     const router = useRouter()
     const devices = ref([])
@@ -401,6 +488,10 @@ export default {
     const isEdit = ref(false)
     const editId = ref(null)
     const formRef = ref(null)
+    // 分页（P2-1）
+    const page = ref(1)
+    const pageSize = ref(20)
+    const total = ref(0)
 
     const filters = reactive({ keyword: '', showInactive: false })
 
@@ -479,21 +570,99 @@ export default {
     const load = async () => {
       loading.value = true
       try {
-        const params = { show_inactive: filters.showInactive }
-        let data = await listDevices(params)
-        if (filters.keyword) {
-          const kw = filters.keyword.toLowerCase()
-          data = data.filter(d =>
-            (d.device_code?.toLowerCase().includes(kw)) ||
-            (d.device_name?.toLowerCase().includes(kw))
-          )
+        const params = {
+          show_inactive: filters.showInactive,
+          page: page.value,
+          page_size: pageSize.value,
         }
-        devices.value = data
+        if (filters.keyword) params.keyword = filters.keyword
+        const data = await listDevices(params)
+        // 分页请求返回 { items, total }，服务端已完成关键字过滤
+        devices.value = Array.isArray(data) ? data : (data.items || [])
+        total.value = Array.isArray(data) ? data.length : (data.total || 0)
+        // 删除最后一页最后一条后回退一页
+        if (!devices.value.length && page.value > 1) {
+          page.value -= 1
+          await load()
+        }
       } catch (e) {
         ElMessage.error('加载设备列表失败')
       } finally {
         loading.value = false
       }
+    }
+
+    // ── 导出 Excel（P2-6） ──────────────────────────────────
+    const exporting = ref(false)
+    const doExport = async () => {
+      exporting.value = true
+      try {
+        const params = { show_inactive: filters.showInactive }
+        if (filters.keyword) params.keyword = filters.keyword
+        await exportDevices(params)
+        ElMessage.success('导出成功')
+      } catch (e) {
+        ElMessage.error('导出失败，请稍后重试')
+      } finally {
+        exporting.value = false
+      }
+    }
+
+    // ── 批量打印贴标（P2-3） ────────────────────────────────
+    const tableRef = ref(null)
+    const selectedDevices = ref([])
+    const labelVisible = ref(false)
+    const labelScope = ref('page')
+    const labelColumns = ref(3)
+    const labelPrinting = ref(false)
+    const onSelectionChange = (rows) => {
+      selectedDevices.value = rows
+    }
+    const labelTargets = computed(() =>
+      labelScope.value === 'selected' ? selectedDevices.value : devices.value
+    )
+    const labelTooMany = computed(() => labelTargets.value.length > 120)
+    const openLabelPrint = () => {
+      labelScope.value = selectedDevices.value.length ? 'selected' : 'page'
+      labelVisible.value = true
+    }
+    const doPrintLabels = async () => {
+      labelPrinting.value = true
+      try {
+        const labels = []
+        for (const device of labelTargets.value) {
+          const qr = await makeQrDataUrl(buildDeviceQrPayload(device), { size: 240 })
+          labels.push({
+            code: device.device_code,
+            name: device.device_name,
+            location: device.location,
+            qr,
+          })
+        }
+        const ok = printDeviceLabels(labels, {
+          columns: labelColumns.value,
+          title: '设备标签',
+        })
+        if (!ok) {
+          ElMessage.warning('浏览器拦截了新窗口，请允许弹出窗口后重试')
+          return
+        }
+        labelVisible.value = false
+      } catch (e) {
+        ElMessage.error('生成标签失败')
+      } finally {
+        labelPrinting.value = false
+      }
+    }
+
+    const onSizeChange = () => {
+      page.value = 1
+      load()
+    }
+
+    const search = () => {
+      page.value = 1
+      load()
     }
 
     const openCreate = () => {
@@ -716,6 +885,11 @@ export default {
 
     return {
       devices, loading, saving, filters,
+      page, pageSize, total, onSizeChange, search,
+      exporting, doExport,
+      tableRef, selectedDevices, onSelectionChange,
+      labelVisible, labelScope, labelColumns, labelPrinting, labelTargets, labelTooMany,
+      openLabelPrint, doPrintLabels,
       dialogVisible, scanVisible, isEdit, editId, formRef, form, rules,
       statusOptions, statusLabel, statusTagType,
       changeDialogVisible, changeSaving, changeDevice, changeForm,
@@ -830,6 +1004,43 @@ export default {
 
 /* 表格卡片 */
 .table-card {}
+
+/* 批量贴标（P2-3） */
+.label-preview {
+  padding: 12px 14px;
+  background: #F9FAFB;
+  border: 1px solid #EAECF0;
+  border-radius: 8px;
+}
+.label-preview__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #475467;
+  margin-bottom: 8px;
+}
+.label-warn { color: #B42318; font-size: 12px; }
+.label-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 120px; overflow: auto; }
+.label-chip {
+  padding: 2px 8px;
+  background: #fff;
+  border: 1px solid #EAECF0;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: 'Courier New', monospace;
+  color: #344054;
+}
+.label-chip--more { color: #667085; font-family: inherit; }
+.label-hint { margin: 10px 0 0; font-size: 12px; color: #667085; line-height: 1.6; }
+
+/* 分页条（P2-1） */
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  border-top: 1px solid #F4F5F7;
+}
 
 .row-id {
   font-size: 12px;

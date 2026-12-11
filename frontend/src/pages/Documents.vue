@@ -4,7 +4,7 @@
     <div class="page-header">
       <div class="page-header-left">
         <h1 class="page-title">文档管理</h1>
-        <p class="page-subtitle">共 <strong>{{ docs.length }}</strong> 份文档</p>
+        <p class="page-subtitle">共 <strong>{{ total }}</strong> 份文档</p>
       </div>
       <div class="page-header-right">
         <el-button @click="$router.push('/approvals')">
@@ -12,6 +12,9 @@
         </el-button>
         <el-button :loading="zipLoading" :disabled="!filteredDocs.length" @click="downloadAll">
           <el-icon style="margin-right:4px;"><Download /></el-icon>下载全部
+        </el-button>
+        <el-button :loading="exporting" @click="exportExcel">
+          导出 Excel
         </el-button>
         <el-button type="primary" @click="$router.push('/documents/upload')">
           <el-icon style="margin-right:4px;"><Upload /></el-icon>上传文档
@@ -124,6 +127,9 @@
         <el-table-column label="操作" width="280" fixed="right" align="center">
           <template #default="{ row }">
             <div class="action-btn-group">
+              <el-button size="small" type="primary" plain @click="openPreview(row)" style="padding:4px 8px;">
+                预览
+              </el-button>
               <el-button size="small" @click="downloadDoc(row.id, row.doc_name)" style="padding:4px 8px;">
                 下载
               </el-button>
@@ -157,6 +163,20 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <!-- 分页（P2-1） -->
+      <div v-if="total > pageSize" class="pagination-bar">
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="load"
+          @size-change="onSizeChange"
+        />
+      </div>
     </el-card>
 
     <!-- 版本历史弹窗 -->
@@ -208,15 +228,23 @@
         <el-button type="primary" :loading="reviewSaving" @click="submitReview">确认复审</el-button>
       </template>
     </el-dialog>
+
+    <!-- 在线预览（P2-2） -->
+    <DocPreviewDialog
+      v-model="previewVisible"
+      :doc-id="previewDoc?.id"
+      :doc-name="previewDoc?.doc_name"
+    />
   </div>
 </template>
 
 <script>
 import { ref, onMounted } from 'vue'
 import { Upload, Check, Search, Refresh, Document, Download } from '@element-plus/icons-vue'
+import DocPreviewDialog from '../components/DocPreviewDialog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  listDocuments, downloadDocument, downloadDocumentsZip,
+  listDocuments, downloadDocument, downloadDocumentsZip, exportDocuments,
   submitDocument, deleteDocument,
   listDocumentVersions, downloadDocumentVersion, reviewDocument
 } from '../api/documents'
@@ -224,13 +252,34 @@ import { listDevices } from '../api/devices'
 
 export default {
   name: 'DocumentsPage',
-  components: { Upload, Check, Search, Refresh, Document, Download },
+  components: { Upload, Check, Search, Refresh, Document, Download, DocPreviewDialog },
   setup() {
     const docs = ref([])
     const devices = ref([])
     const loading = ref(false)
     const zipLoading = ref(false)
+    // 导出 Excel（P2-6）
+    const exporting = ref(false)
+    const exportExcel = async () => {
+      exporting.value = true
+      try {
+        const params = {}
+        if (filters.value.q) params.q = filters.value.q
+        if (filters.value.type) params.doc_type = filters.value.type
+        if (filters.value.device_id) params.device_id = filters.value.device_id
+        await exportDocuments(params)
+        ElMessage.success('导出成功，已按当前筛选条件生成 Excel')
+      } catch (e) {
+        ElMessage.error('导出失败，请稍后重试')
+      } finally {
+        exporting.value = false
+      }
+    }
     const filters = ref({ q: '', type: '', device_id: '' })
+    // 分页（P2-1）
+    const page = ref(1)
+    const pageSize = ref(20)
+    const total = ref(0)
     const versionDialogVisible = ref(false)
     const versions = ref([])
     const versionsLoading = ref(false)
@@ -280,14 +329,28 @@ export default {
       return 'row-meta'
     }
 
+    // ── 在线预览（P2-2） ────────────────────────────────────
+    const previewVisible = ref(false)
+    const previewDoc = ref(null)
+    const openPreview = (row) => {
+      previewDoc.value = row
+      previewVisible.value = true
+    }
+
     const load = async () => {
       loading.value = true
       try {
-        const params = {}
+        const params = { page: page.value, page_size: pageSize.value }
         if (filters.value.q) params.q = filters.value.q
         if (filters.value.type) params.doc_type = filters.value.type
         if (filters.value.device_id) params.device_id = filters.value.device_id
-        docs.value = await listDocuments(params)
+        const data = await listDocuments(params)
+        docs.value = Array.isArray(data) ? data : (data.items || [])
+        total.value = Array.isArray(data) ? data.length : (data.total || 0)
+        if (!docs.value.length && page.value > 1) {
+          page.value -= 1
+          await load()
+        }
       } catch (e) {
         console.error('加载文档失败', e)
       } finally {
@@ -404,7 +467,14 @@ export default {
       }
     }
 
-    const applyFilters = () => load()
+    const applyFilters = () => {
+      page.value = 1
+      load()
+    }
+    const onSizeChange = () => {
+      page.value = 1
+      load()
+    }
     const filteredDocs = docs  // 列表即当前筛选结果
     onMounted(() => {
       load()
@@ -412,7 +482,9 @@ export default {
     })
 
     return {
-      docs, devices, loading, zipLoading, filters, Search, filteredDocs,
+      docs, devices, loading, zipLoading, exporting, exportExcel, filters, Search, filteredDocs,
+      page, pageSize, total, onSizeChange,
+      previewVisible, previewDoc, openPreview,
       versionDialogVisible, versions, versionsLoading, currentDoc,
       applyFilters, load, downloadDoc, downloadAll, submitApproval, del,
       openVersions, downloadVersion,
@@ -507,5 +579,13 @@ export default {
 
 :deep(.table-row:hover > td) {
   background: #f0f7ff !important;
+}
+
+/* 分页条（P2-1） */
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px;
+  border-top: 1px solid #F4F5F7;
 }
 </style>

@@ -98,6 +98,27 @@ export async function submitDocument(docId) {
   return res.data
 }
 
+/**
+ * 在线预览文档（P2-2）。
+ * 返回 { kind: 'pdf' | 'image' | 'text' | 'other', url, text }，
+ * 由调用方决定渲染方式；url 为 blob URL，关闭预览时需 revoke。
+ */
+export async function fetchDocumentPreview(docId) {
+  const res = await api.get(`/api/v1/documents/${docId}/preview`, {
+    responseType: 'blob',
+  })
+  const contentType = String(res.headers['content-type'] || '').toLowerCase()
+  const blob = new Blob([res.data], { type: contentType || 'application/octet-stream' })
+  const url = URL.createObjectURL(blob)
+  if (contentType.includes('application/pdf')) return { kind: 'pdf', url }
+  if (contentType.startsWith('image/')) return { kind: 'image', url }
+  if (contentType.startsWith('text/') || contentType.includes('csv')) {
+    const text = await blob.text()
+    return { kind: 'text', url, text }
+  }
+  return { kind: 'other', url }
+}
+
 export async function deleteDocument(docId) {
   const res = await api.delete(`/api/v1/documents/${docId}`)
   return res.data
@@ -109,9 +130,15 @@ export async function reviewDocument(docId, payload) {
   return res.data
 }
 
-export async function exportDocuments(params) {
-  const res = await api.get('/api/v1/documents/export', { params, responseType: 'blob' })
-  return res.data
+/** 导出文档清单（XLSX，P2-6）：带表头样式与筛选，文件名由后端给出。 */
+export async function exportDocuments(params = {}) {
+  const res = await api.get('/api/v1/documents/export', {
+    params, responseType: 'blob',
+  })
+  const serverName = filenameFromDisposition(res.headers['content-disposition'])
+  const filename = ensureExtension(serverName || '文档清单.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  saveBlob(new Blob([res.data], { type: res.headers['content-type'] || 'application/octet-stream' }), filename)
+  return filename
 }
 
 export async function listDocumentVersions(docId) {

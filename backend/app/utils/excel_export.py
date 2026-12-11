@@ -44,7 +44,9 @@ def export_to_excel_bytes(
         cell.border = BORDER
 
     for row in rows:
-        ws.append(["" if value is None else str(value) for value in row])
+        # 空值写空串，其余保留原始类型（数字/日期在 Excel 里仍可排序汇总，
+        # 全转成文本会让筛选与公式失效）
+        ws.append(["" if value is None else value for value in row])
 
     for row in ws.iter_rows(min_row=2):
         for cell in row:
