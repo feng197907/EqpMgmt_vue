@@ -10,7 +10,7 @@ from io import StringIO
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, Response
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, require_admin, get_current_user
@@ -26,10 +26,13 @@ def list_documents(
     q: Optional[str] = None,
     device_id: Optional[int] = None,
     uploader: Optional[str] = None,
+    doc_type: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """Return non-deleted documents with optional filters."""
-    return document_service.list_documents(db, q=q, device_id=device_id, uploader=uploader)
+    return document_service.list_documents(
+        db, q=q, device_id=device_id, uploader=uploader, doc_type=doc_type
+    )
 
 
 # 用 Starlette 的 int 转换器：/export 等静态路径不会被当成 doc_id 解析。
@@ -72,6 +75,34 @@ def upload_document(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/download-zip")
+def download_documents_zip(
+    q: Optional[str] = None,
+    device_id: Optional[int] = None,
+    doc_type: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """按当前筛选条件批量打包文档为 ZIP，以设备命名下载。"""
+    data, filename, included, skipped = document_service.build_documents_zip(
+        db, q=q, device_id=device_id, doc_type=doc_type, current_user=current_user
+    )
+    if included == 0:
+        raise HTTPException(status_code=404, detail="筛选结果中没有可下载的文档")
+    # 中文文件名需要通过 RFC 5987 编码，浏览器才能正确显示
+    from urllib.parse import quote
+    safe_ascii = "documents.zip"
+    disposition = (
+        f"attachment; filename={safe_ascii}; "
+        f"filename*=UTF-8''{quote(filename)}"
+    )
+    return Response(
+        content=data,
+        media_type="application/zip",
+        headers={"Content-Disposition": disposition},
+    )
 
 
 @router.get("/{doc_id}/download")

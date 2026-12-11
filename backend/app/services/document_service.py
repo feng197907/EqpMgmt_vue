@@ -37,6 +37,7 @@ def list_documents(
     q: Optional[str] = None,
     device_id: Optional[int] = None,
     uploader: Optional[str] = None,
+    doc_type: Optional[str] = None,
 ) -> List[Document]:
     """Return non-deleted documents, optionally filtered."""
     qset = db.query(Document).filter(Document.is_deleted == False)
@@ -44,9 +45,93 @@ def list_documents(
         qset = qset.filter(Document.doc_name.ilike(f"%{q}%"))
     if device_id:
         qset = qset.filter(Document.device_id == device_id)
+    if doc_type:
+        qset = qset.filter(Document.doc_type == doc_type)
     if uploader:
         qset = qset.filter(Document.uploaded_by.ilike(f"%{uploader}%"))
     return qset.order_by(Document.upload_time.desc()).all()
+
+
+# 批量下载时 zip 内的分类目录名（与前端 docCategories.js 保持一致）
+DOC_TYPE_DIRS = {
+    "manual": "手册", "calibration": "校准记录", "certificate": "证书",
+    "drawing": "图纸", "urs": "URS", "sop": "SOP规程",
+    "iq": "IQ验证", "oq": "OQ验证", "pq": "PQ验证",
+    "history": "设备履历表", "maintenance": "维护记录", "repair": "维修记录",
+    "book": "手册", "other": "其他",
+}
+
+
+def build_documents_zip(
+    db: Session,
+    *,
+    q: Optional[str] = None,
+    device_id: Optional[int] = None,
+    doc_type: Optional[str] = None,
+    current_user: Optional[User] = None,
+):
+    """按当前筛选条件把文档打包成 ZIP。
+
+    Returns (bytes, filename, included, skipped). Draft 文档沿用单份下载的
+    权限规则（仅上传者本人或管理员可下载），无权限的会被跳过而不是报错，
+    避免一个文档导致整批下载失败。
+    """
+    import io
+    import zipfile
+
+    from backend.app.models.device import Device
+
+    rows = list_documents(db, q=q, device_id=device_id, doc_type=doc_type)
+
+    def can_download(doc: Document) -> bool:
+        if doc.status != "draft":
+            return True
+        is_owner = current_user and doc.uploaded_by == current_user.username
+        is_admin = current_user and getattr(current_user, "role", None) in {"admin", "superadmin"}
+        return bool(is_owner or is_admin)
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    buf = io.BytesIO()
+    included = 0
+    skipped = 0
+    used_names = set()
+
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for doc in rows:
+            if not can_download(doc):
+                skipped += 1
+                continue
+            path = doc.file_path
+            if not os.path.isabs(path):
+                path = os.path.join(repo_root, path)
+            if not os.path.exists(path):
+                skipped += 1
+                continue
+            folder = DOC_TYPE_DIRS.get(doc.doc_type, doc.doc_type or "其他")
+            name = doc.doc_name or os.path.basename(path)
+            arc = f"{folder}/{name}"
+            if arc in used_names:
+                stem, ext = os.path.splitext(name)
+                arc = f"{folder}/{stem}_v{doc.version}_{doc.id}{ext}"
+            used_names.add(arc)
+            zf.write(path, arc)
+            included += 1
+    buf.seek(0)
+
+    # 压缩包以设备命名；未指定设备时用"全部文档"
+    base = "全部文档"
+    if device_id:
+        dev = db.query(Device).filter(Device.id == device_id).first()
+        if dev:
+            base = (dev.device_name or dev.device_code or f"device_{device_id}")
+    safe = base.replace("/", "_").replace("\\", "_").replace("..", ".").strip() or "文档"
+    filename = f"{safe}_文档集_{datetime.now().strftime('%Y%m%d')}.zip"
+
+    operator = current_user.username if current_user else "system"
+    log_action(db, operator, "download_documents_zip", "document", device_id or 0,
+               f"批量下载 {included} 份文档（跳过 {skipped}）：{filename}")
+    db.commit()
+    return buf.getvalue(), filename, included, skipped
 
 
 def get_document(db: Session, doc_id: int) -> Document:

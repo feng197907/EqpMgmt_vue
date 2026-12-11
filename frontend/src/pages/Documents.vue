@@ -10,6 +10,9 @@
         <el-button @click="$router.push('/approvals')">
           <el-icon style="margin-right:4px;"><Check /></el-icon>审批任务
         </el-button>
+        <el-button :loading="zipLoading" :disabled="!filteredDocs.length" @click="downloadAll">
+          <el-icon style="margin-right:4px;"><Download /></el-icon>下载全部
+        </el-button>
         <el-button type="primary" @click="$router.push('/documents/upload')">
           <el-icon style="margin-right:4px;"><Upload /></el-icon>上传文档
         </el-button>
@@ -32,6 +35,21 @@
           <el-option label="手册" value="manual" />
           <el-option label="校准记录" value="calibration" />
           <el-option label="证书" value="certificate" />
+        </el-select>
+        <el-select
+          v-model="filters.device_id"
+          class="filter-select filter-device"
+          placeholder="所属设备"
+          clearable
+          filterable
+          @change="applyFilters"
+        >
+          <el-option
+            v-for="dev in devices"
+            :key="dev.id"
+            :label="`${dev.device_code} ${dev.device_name || ''}`.trim()"
+            :value="dev.id"
+          />
         </el-select>
         <el-button type="primary" @click="applyFilters">查询</el-button>
       </div>
@@ -151,20 +169,24 @@
 
 <script>
 import { ref, onMounted } from 'vue'
-import { Upload, Check, Search, Refresh, Document } from '@element-plus/icons-vue'
+import { Upload, Check, Search, Refresh, Document, Download } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  listDocuments, downloadDocument, submitDocument, deleteDocument,
+  listDocuments, downloadDocument, downloadDocumentsZip,
+  submitDocument, deleteDocument,
   listDocumentVersions, downloadDocumentVersion
 } from '../api/documents'
+import { listDevices } from '../api/devices'
 
 export default {
   name: 'DocumentsPage',
-  components: { Upload, Check, Search, Refresh, Document },
+  components: { Upload, Check, Search, Refresh, Document, Download },
   setup() {
     const docs = ref([])
+    const devices = ref([])
     const loading = ref(false)
-    const filters = ref({ q: '', type: '' })
+    const zipLoading = ref(false)
+    const filters = ref({ q: '', type: '', device_id: '' })
     const versionDialogVisible = ref(false)
     const versions = ref([])
     const versionsLoading = ref(false)
@@ -176,11 +198,48 @@ export default {
         const params = {}
         if (filters.value.q) params.q = filters.value.q
         if (filters.value.type) params.doc_type = filters.value.type
+        if (filters.value.device_id) params.device_id = filters.value.device_id
         docs.value = await listDocuments(params)
       } catch (e) {
         console.error('加载文档失败', e)
       } finally {
         loading.value = false
+      }
+    }
+
+    const loadDevices = async () => {
+      try {
+        devices.value = await listDevices()
+      } catch (e) {
+        devices.value = []
+      }
+    }
+
+    // 下载全部：按当前筛选条件打包成以设备命名的 zip
+    const downloadAll = async () => {
+      if (!docs.value.length) return
+      const dev = devices.value.find((d) => d.id === filters.value.device_id)
+      const target = dev ? `「${dev.device_name || dev.device_code}」` : '当前筛选结果'
+      try {
+        await ElMessageBox.confirm(
+          `将当前筛选出的 ${docs.value.length} 份文档打包下载，目标：${target}。确认继续？`,
+          '下载全部',
+          { type: 'info', confirmButtonText: '开始下载', cancelButtonText: '取消' },
+        )
+      } catch (e) { return }
+      zipLoading.value = true
+      try {
+        const params = {}
+        if (filters.value.q) params.q = filters.value.q
+        if (filters.value.type) params.doc_type = filters.value.type
+        if (filters.value.device_id) params.device_id = filters.value.device_id
+        await downloadDocumentsZip(params)
+        ElMessage.success('已开始下载文档压缩包')
+      } catch (e) {
+        const detail = e?.response?.data?.detail
+        ElMessage.error(typeof detail === 'string' ? detail : '打包下载失败，请稍后重试')
+      } finally {
+        zipLoading.value = false
       }
     }
 
@@ -258,12 +317,16 @@ export default {
     }
 
     const applyFilters = () => load()
-    onMounted(load)
+    const filteredDocs = docs  // 列表即当前筛选结果
+    onMounted(() => {
+      load()
+      loadDevices()
+    })
 
     return {
-      docs, loading, filters, Search,
+      docs, devices, loading, zipLoading, filters, Search, filteredDocs,
       versionDialogVisible, versions, versionsLoading, currentDoc,
-      applyFilters, load, downloadDoc, submitApproval, del,
+      applyFilters, load, downloadDoc, downloadAll, submitApproval, del,
       openVersions, downloadVersion,
       statusClass, statusLabel, docTypeLabel, formatTime
     }
@@ -278,6 +341,7 @@ export default {
   gap: 10px;
   flex-wrap: wrap;
 }
+.filter-device { width: 240px; }
 .filter-bar-right {
   display: flex;
   align-items: center;

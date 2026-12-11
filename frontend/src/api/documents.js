@@ -33,6 +33,36 @@ export async function downloadDocument(docId, filename) {
   URL.revokeObjectURL(url)
 }
 
+/**
+ * 按筛选条件批量打包下载文档（ZIP），文件名由后端按设备命名。
+ */
+export async function downloadDocumentsZip(params) {
+  const res = await api.get('/api/v1/documents/download-zip', {
+    params,
+    responseType: 'blob',
+  })
+  const cd = res.headers['content-disposition'] || ''
+  // 优先取 RFC 5987 的 filename*=UTF-8''xxx，其次 filename=xxx
+  let filename = ''
+  const m = cd.match(/filename\*=UTF-8''([^;]+)/i)
+  if (m) {
+    try { filename = decodeURIComponent(m[1].trim()) } catch (e) { filename = m[1].trim() }
+  }
+  if (!filename) {
+    const m2 = cd.match(/filename="?([^";]+)"?/i)
+    filename = m2 ? m2[1].trim() : 'documents.zip'
+  }
+  const blob = new Blob([res.data], { type: 'application/zip' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
 export async function submitDocument(docId) {
   const res = await api.post(`/api/v1/documents/${docId}/submit`)
   return res.data
