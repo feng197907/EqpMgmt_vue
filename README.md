@@ -32,7 +32,7 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
 
 ## 界面预览
 
-> 截图取自实际运行系统（`admin` 角色 + 制药场景演示数据），桌面端 1440 宽。
+> 截图取自实际运行系统（`admin` 角色 + 制药场景演示数据），桌面端 1440–1600 宽，移动端 390 宽（@2x）。
 
 <div align="center">
   <img src="docs/screenshots/login.png" alt="登录页" width="100%">
@@ -41,66 +41,98 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/dashboard.png" alt="工作台" width="100%">
+  <img src="docs/screenshots/dashboard.png" alt="仪表盘" width="100%">
   <br>
-  <sub><b>工作台</b>：设备、文档、待审批、库存预警四项核心指标 + 系统状态与快捷入口</sub>
+  <sub><b>仪表盘</b>：设备 / 文档 / 待审批 / 预警四项总量，下接质量效率 KPI —— 校准合格率、维护按时率、超期事项、备件成本 6 个月趋势</sub>
+</div>
+
+<div align="center">
+  <img src="docs/screenshots/dashboard-overdue.png" alt="超期事项明细" width="100%">
+  <br>
+  <sub><b>超期明细</b>：KPI 卡片上的「超期 7」点开即展开工单 / 维护计划 / 校准三类逾期项，按逾期天数倒序，一行一个「去处理」直达对应页面</sub>
 </div>
 
 <div align="center">
   <img src="docs/screenshots/reminders.png" alt="提醒中心" width="100%">
   <br>
-  <sub><b>提醒中心</b>：校准、维护、审批、借阅、备件、设备变更六类待办聚合，按紧迫度三档着色</sub>
+  <sub><b>提醒中心</b>：校准、维护、待复审、审批、借阅、备件预警、设备变更七类待办聚合，按紧迫度三档着色</sub>
 </div>
 
 <table>
   <tr>
     <td width="50%">
       <img src="docs/screenshots/device-list.png" width="100%" alt="设备管理">
-      <br><sub><b>设备管理</b>：7 种状态流转、按编码/名称检索、停用设备可切换显示</sub>
+      <br><sub><b>设备管理</b>：12 项台账字段、7 种状态、分页检索，支持批量导入与勾选贴标</sub>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/document-center.png" width="100%" alt="文档管理">
-      <br><sub><b>文档管理</b>：手册/校准/证书分类，草稿→待审批→生效→归档状态链</sub>
+      <img src="docs/screenshots/device-detail.png" width="100%" alt="设备详情">
+      <br><sub><b>设备详情</b>：台账信息 + 维护计划/历史/维修/时间线/可靠性共六个页签，右上角一键出设备二维码</sub>
     </td>
   </tr>
   <tr>
     <td>
-      <img src="docs/screenshots/maintenance.png" width="100%" alt="维护管理">
-      <br><sub><b>维护管理</b>：维护计划、按期紧迫度着色、执行记录与维修登记</sub>
+      <img src="docs/screenshots/device-timeline.png" width="100%" alt="设备时间线">
+      <br><sub><b>设备时间线</b>：文档、维护、维修、校准、工单、状态变更、电子签名按时间倒序汇总</sub>
     </td>
+    <td>
+      <img src="docs/screenshots/device-reliability.png" width="100%" alt="设备可靠性">
+      <br><sub><b>设备可靠性</b>：MTBF / MTTR / 可用率按 30–365 天窗口统计，附故障类别分布</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/screenshots/document-center.png" width="100%" alt="文档管理">
+      <br><sub><b>文档管理</b>：手册/校准/证书分类，草稿→待审批→生效→归档状态链，PDF 与图片在线预览</sub>
+    </td>
+    <td>
+      <img src="docs/screenshots/maintenance.png" width="100%" alt="维护管理">
+      <br><sub><b>维护管理</b>：维护计划、执行记录与维修登记，底部附设备可靠性汇总</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="docs/screenshots/work-orders.png" width="100%" alt="维护工单">
+      <br><sub><b>维护工单</b>：待开始/进行中/待验收/已逾期四类计数，检查项逐项执行、验收闭环</sub>
+    </td>
+    <td>
+      <img src="docs/screenshots/calibration.png" width="100%" alt="计量校准">
+      <br><sub><b>计量校准</b>：量程/允差/不确定度/标准器有效期，到期三档着色，档案与记录分离</sub>
+    </td>
+  </tr>
+  <tr>
     <td>
       <img src="docs/screenshots/approval.png" width="100%" alt="审批任务">
       <br><sub><b>审批任务</b>：文档审批与设备状态变更双流程，审批需电子签名</sub>
     </td>
-  </tr>
-  <tr>
     <td>
       <img src="docs/screenshots/borrowing.png" width="100%" alt="借阅管理">
       <br><sub><b>借阅管理</b>：文档资产借出/归还追踪，逾期自动进提醒中心</sub>
     </td>
+  </tr>
+  <tr>
     <td>
       <img src="docs/screenshots/spare-parts.png" width="100%" alt="备件管理">
       <br><sub><b>备件管理</b>：台账、安全库存预警、入库/消耗与加权均价成本核算</sub>
     </td>
-  </tr>
-  <tr>
     <td>
       <img src="docs/screenshots/audit-logs.png" width="100%" alt="审计日志">
       <br><sub><b>审计日志</b>：30+ 动作全覆盖，记录操作前后值与原因，可导出 Excel</sub>
     </td>
+  </tr>
+  <tr>
     <td>
       <img src="docs/screenshots/users.png" width="100%" alt="用户与权限">
       <br><sub><b>用户与权限</b>：7 类角色分配、密码重置申请审批</sub>
     </td>
-  </tr>
-  <tr>
     <td>
       <img src="docs/screenshots/settings.png" width="100%" alt="系统设置">
-      <br><sub><b>系统设置</b>：审批流程、文档自动生效、借阅开关等业务规则</sub>
+      <br><sub><b>系统设置</b>：业务规则开关 + 主动通知通道（企微 / 钉钉 / 邮件）配置与连通性测试</sub>
     </td>
-    <td align="center">
-      <img src="docs/screenshots/mobile-dashboard.png" alt="移动端" width="270">
-      <br><sub><b>移动端</b>：抽屉式导航 + 响应式卡片，手机可直接处理待办</sub>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="docs/screenshots/mobile-dashboard.png" alt="移动端" width="300">
+      <br><sub><b>移动端</b>：抽屉式导航 + 单列 KPI 布局，超期卡片与趋势图自适应，手机可直接处理待办</sub>
     </td>
   </tr>
 </table>
@@ -362,6 +394,10 @@ EquipmentManagement-Django/
 │       │   ├── documents.py     # 文档管理
 │       │   ├── approvals.py     # 审批流程
 │       │   ├── maintenance.py   # 设备维护
+│       │   ├── work_orders.py   # 维护工单与检查项
+│       │   ├── calibration.py   # 计量校准档案与记录
+│       │   ├── reliability.py   # 设备可靠性 MTBF/MTTR/可用率
+│       │   ├── notifications.py # 主动通知配置与推送
 │       │   ├── spare_parts.py   # 备件管理
 │       │   ├── borrowing.py     # 借阅管理
 │       │   ├── esign.py         # 电子签名
@@ -378,6 +414,12 @@ EquipmentManagement-Django/
 │       │   ├── user_service.py  # 用户服务
 │       │   ├── device_change_service.py
 │       │   ├── maintenance_service.py
+│       │   ├── work_order_service.py    # 工单状态机、逐项执行、验收
+│       │   ├── calibration_service.py   # 校准档案、到期计算、合格率
+│       │   ├── reliability_service.py   # MTBF / MTTR / 可用率
+│       │   ├── device_timeline_service.py # 单设备事件汇总
+│       │   ├── kpi_service.py           # 仪表盘 KPI 与超期明细
+│       │   ├── notification_service.py  # 每日提醒推送
 │       │   └── ...
 │       ├── schemas/             # Pydantic 数据模型（请求/响应）
 │       ├── models/              # SQLAlchemy ORM 模型
@@ -385,11 +427,12 @@ EquipmentManagement-Django/
 │       │   ├── device.py        # 设备表
 │       │   ├── document.py      # 文档表
 │       │   ├── approval.py      # 审批表
-│       │   ├── maintenance.py   # 维护计划/记录/维修记录
+│       │   ├── maintenance.py   # 维护计划/记录/维修记录（含停机时段）
+│       │   ├── work_order.py    # 检查项模板、工单、工单检查项
+│       │   ├── calibration.py   # 校准档案、校准记录
 │       │   ├── spare_part.py    # 备件/入库/消耗/预警
 │       │   ├── borrowing.py     # 借阅记录
 │       │   ├── esign.py         # 电子签名 + 锁定表
-│       │   ├── document.py      # 文档 + 版本快照
 │       │   ├── device_change.py # 设备状态变更请求
 │       │   ├── audit.py         # 审计日志/系统设置
 │       │   └── password_reset.py
@@ -422,7 +465,9 @@ EquipmentManagement-Django/
 │   ├── DEVELOPMENT.md
 │   ├── DEPLOYMENT.md
 │   ├── API_REFERENCE.md
-│   └── 功能对比报告.md
+│   ├── 功能对比报告.md
+│   ├── 验收报告.md
+│   └── screenshots/             # README 界面预览截图
 │
 ├── .env                         # 环境变量（不提交到版本控制）
 ├── .env.example                 # 环境变量示例
@@ -447,18 +492,20 @@ http://localhost:8000/docs
 |------|------|------|
 | 认证 | `/api/v1/auth` | 登录、刷新令牌、个人资料、修改密码 |
 | 用户 | `/api/v1/users` | 用户 CRUD |
-| 设备 | `/api/v1/devices` | 设备管理、状态变更、分页查询、台账导出、设备时间线 |
+| 设备 | `/api/v1/devices` | 设备管理、状态变更、分页查询、台账导出、批量导入、设备时间线 |
 | 文档 | `/api/v1/documents` | 文档上传/下载/审批、在线预览、Excel 导出 |
 | 审批 | `/api/v1/approvals` | 审批流程处理 |
-| 维护 | `/api/v1/maintenance` | 维护计划/记录/维修 |
+| 维护 | `/api/v1/maintenance` | 维护计划/记录/维修、停机时段 |
+| 维护工单 | `/api/v1/maintenance/work-orders` | 工单 CRUD、检查项执行、提交验收、全量统计 |
+| 计量校准 | `/api/v1/calibration` | 校准档案与记录、到期提醒、档案导出 |
+| 设备可靠性 | `/api/v1/reliability` | MTBF / MTTR / 可用率（按窗口统计） |
 | 备件 | `/api/v1/spare-parts` | 备件库存/入库/消耗/预警 |
 | 借阅 | `/api/v1/borrowing` | 文档借阅管理 |
 | 签名 | `/api/v1/esign` | 签名记录、锁定状态、管理员解锁 |
 | 审计 | `/api/v1`（无子前缀） | 审计日志筛选/导出、系统设置、全局搜索 |
-| 仪表盘 | `/api/v1/dashboard` | 统计数据、提醒中心聚合、质量效率 KPI |
-| 计量校准 | `/api/v1/calibration` | 校准档案与记录、到期提醒、档案导出 |
-| 设备可靠性 | `/api/v1/reliability` | MTBF / MTTR / 可用率（按窗口统计） |
+| 仪表盘 | `/api/v1/dashboard` | 统计数据、提醒中心聚合、质量效率 KPI、超期事项明细 |
 | 主动通知 | `/api/v1/notifications` | 通道配置、提醒预览、立即推送 |
+| 权限 | `/api/v1/permissions` | 菜单权限与角色权限查询 |
 | 密码 | `/api/v1/password` | 密码重置 |
 | 设备变更 | `/api/v1/device-changes` | 状态变更申请与审批 |
 | 维护导出 | `/api/v1/maintenance-export` | 维护计划/历史/维修 Excel 导出 |
@@ -504,7 +551,10 @@ MySQL 数据库需要预先创建；SQLAlchemy 连接池配置仍可通过 `DB_P
 | `devices` | 设备表 |
 | `documents` / `document_versions` | 文档表与不可变版本快照 |
 | `approvals` / `approval_steps` | 审批流程 |
-| `maintenance_plan` / `maintenance_record` / `repair_record` | 维护 |
+| `maintenance_plan` / `maintenance_record` / `repair_record` | 维护（维修记录含停机起止，用于可靠性计算） |
+| `checklist_templates` / `checklist_items` | 检查项模板与标准步骤 |
+| `work_orders` / `work_order_items` | 维护工单与逐项执行结果 |
+| `calibration_profiles` / `calibration_records` | 计量校准档案（每设备一条）与历次校准记录 |
 | `spare_parts` / `spare_part_inbounds` / `spare_part_consumptions` / `spare_part_alerts` | 备件 |
 | `borrow_records` | 借阅记录 |
 | `electronic_signatures` | 电子签名 |
@@ -530,10 +580,13 @@ MySQL 数据库需要预先创建；SQLAlchemy 连接池配置仍可通过 `DB_P
 
 ## 参考文档
 
-- [使用手册](docs/使用手册.md)
+- [使用手册](docs/使用手册.md) — 面向业务用户的功能操作说明
+- [API 参考](docs/API_REFERENCE.md) — 端点、参数与响应示例
 - [架构文档](docs/ARCHITECTURE.md)
 - [开发指南](docs/DEVELOPMENT.md)
 - [部署指南](docs/DEPLOYMENT.md)
+- [功能对比报告](docs/功能对比报告.md) — 与商用 CMMS（Atlas 等）的能力对照
+- [验收报告](docs/验收报告.md)
 
 ---
 

@@ -77,7 +77,7 @@
         <el-table-column prop="last_calibrated_at" label="上次校准" width="112">
           <template #default="{ row }">{{ row.last_calibrated_at || '—' }}</template>
         </el-table-column>
-        <el-table-column label="下次到期" width="150">
+        <el-table-column label="下次到期" width="172">
           <template #default="{ row }">
             <div v-if="row.next_due_date" class="due-cell">
               <span>{{ row.next_due_date }}</span>
@@ -672,6 +672,9 @@ export default {
   align-items: center;
   gap: 6px;
 }
+/* 日期与到期标签都不断行，避免窄列把 2026-11-30 折成两行 */
+.due-cell > span { white-space: nowrap; }
+.due-cell :deep(.el-tag) { flex: 0 0 auto; white-space: nowrap; }
 .row-meta { color: #98A2B3; }
 
 .form-hint {

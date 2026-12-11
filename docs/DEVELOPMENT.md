@@ -72,23 +72,30 @@ npm run dev
 EqpMgmt_vue-main/
 ├── backend/app/
 │   ├── main.py              # 应用入口：路由注册、中间件、lifespan
-│   ├── api/                 # 路由层（17 个模块）
+│   ├── api/                 # 路由层（23 个模块）
 │   │   ├── auth.py users.py devices.py documents.py
-│   │   ├── approvals.py device_changes.py maintenance.py
+│   │   ├── approvals.py device_changes.py maintenance.py work_orders.py
+│   │   ├── calibration.py reliability.py notifications.py permissions.py
 │   │   ├── maintenance_export.py spare_parts.py borrowing.py
 │   │   ├── esign.py dashboard.py audit.py password.py
 │   │   ├── log.py manual.py deps.py
 │   ├── services/            # 业务逻辑层
 │   │   ├── auth_service.py user_service.py device_service.py
 │   │   ├── document_service.py approval_service.py
-│   │   ├── maintenance_service.py spare_part_service.py
-│   │   ├── esign_service.py dashboard_service.py
-│   │   ├── audit_service.py settings_service.py
+│   │   ├── maintenance_service.py work_order_service.py
+│   │   ├── calibration_service.py reliability_service.py
+│   │   ├── device_timeline_service.py kpi_service.py
+│   │   ├── notification_service.py permission_service.py
+│   │   ├── spare_part_service.py esign_service.py dashboard_service.py
+│   │   ├── audit_service.py settings_service.py search_service.py
 │   │   └── bootstrap_service.py
 │   ├── schemas/             # Pydantic 请求/响应模型
 │   ├── models/              # SQLAlchemy ORM 模型
 │   │   ├── esign.py         # ElectronicSignature + ESignLockout
 │   │   ├── document.py      # Document + DocumentVersion
+│   │   ├── work_order.py    # 检查项模板 + 工单 + 工单检查项
+│   │   ├── calibration.py   # 校准档案 + 校准记录
+│   │   ├── role_permission.py # 角色权限矩阵
 │   │   └── ...
 │   ├── middleware/          # rbac.py 权限拦截、audit.py 审计记录
 │   ├── core/                # config.py、permissions.py、security.py
@@ -269,7 +276,13 @@ py -3 -m pytest backend/tests/test_esign.py -q
 
 ### 当前基线
 
-截至 2026-12-09：29 个用例，**28 通过 / 1 失败**。失败项 `test_device_status_change_request` 引用模型中不存在的 `current_status` 字段，属于既有基线问题，与功能对齐改动无关。
+截至 2026-12-11：**123 passed / 0 failed**。覆盖认证、设备、校准、工单、可靠性、通知、权限、分页、导出、KPI、时间线、预览、超期口径等模块。
+
+```bash
+python -m pytest backend/tests/ -q
+```
+
+测试已从「临时验收脚本」转为**长期资产**：每个功能模块对应一个 `test_*.py`，改动相关模块时必须同步更新并跑全量。
 
 ### 编写测试规范
 
@@ -281,7 +294,7 @@ def test_something(client, db_session):
     assert response.status_code == 200
 ```
 
-夹具见 `backend/tests/conftest.py`。测试文件是临时验收工具，验收通过后按项目约定删除本次新增的测试文件再提交。
+夹具见 `backend/tests/conftest.py`，每个用例使用独立临时库，不触碰 `dms.db`。
 
 ---
 

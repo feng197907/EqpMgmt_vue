@@ -127,8 +127,24 @@ async def lifespan(app: FastAPI):
 | `password` | `/api/v1/password` | 忘记密码与重置申请 |
 | `log` | `/api/v1/log` | 前端 JS 错误上报 |
 | `manual` | `/api/v1`（无子前缀） | 用户手册 HTML 渲染 |
+| `work_orders` | `/api/v1/maintenance` | 检查项模板、工单状态机、逐项执行与验收 |
+| `calibration` | `/api/v1/calibration` | 校准档案与记录、到期计算、档案导出 |
+| `reliability` | `/api/v1`（`/reliability`） | MTBF / MTTR / 可用率 |
+| `notifications` | `/api/v1`（`/notifications`） | 通知通道配置、预览、立即推送 |
+| `permissions` | `/api/v1`（`/permissions`、`/roles/*`） | 权限项与角色权限矩阵 |
 
-业务路由约 78 条，完整清单见 [API_REFERENCE.md](./API_REFERENCE.md)。
+业务路由 **103 条路径 / 127 个操作**，完整清单见 [API_REFERENCE.md](./API_REFERENCE.md)。
+
+### 服务层职责划分（新增模块）
+
+| 服务 | 职责 |
+|------|------|
+| `work_order_service` | 工单状态流转、检查项快照、关键项判定、全量统计 |
+| `calibration_service` | 档案 upsert、到期日推算、记录回写档案 |
+| `reliability_service` | 停机时段聚合，计算 MTTR / MTBF / 可用率与故障分布 |
+| `device_timeline_service` | 跨 7 类数据源汇总单设备事件流 |
+| `kpi_service` | 仪表盘 KPI 与超期明细（两者同源，保证口径一致） |
+| `notification_service` | 每日定时推送、通道适配（企微/钉钉/SMTP）、去重 |
 
 ---
 
@@ -144,11 +160,15 @@ async def lifespan(app: FastAPI):
 | `document_versions` | 文档版本不可变快照 |
 | `approval_requests` / `approval_steps` | 审批流程 |
 | `device_status_requests` | 设备状态变更请求 |
-| `maintenance_plans` / `maintenance_records` / `device_repair_records` | 维护 |
+| `maintenance_plans` / `maintenance_records` / `device_repair_records` | 维护（维修记录含 `downtime_start/end`、`fault_category`） |
+| `checklist_templates` / `checklist_items` | 检查项模板与标准步骤（可标记关键项） |
+| `work_orders` / `work_order_items` | 工单与逐项执行结果（创建时快照模板项） |
+| `calibration_profiles` / `calibration_records` | 校准档案（每设备一条）与历次校准记录 |
 | `spare_parts` / `spare_part_inbounds` / `spare_part_consumptions` / `spare_part_alerts` | 备件 |
 | `borrow_records` | 借阅记录 |
 | `electronic_signatures` | 电子签名（不可删） |
 | `esign_lockouts` | 签名失败锁定 |
+| `role_permissions` | 角色菜单/操作权限矩阵 |
 | `audit_logs` / `system_settings` | 审计与设置 |
 | `password_reset_requests` | 密码重置申请 |
 
@@ -211,14 +231,20 @@ current_user: User = Depends(require_role(*APPROVER_ROLES))
 
 | 目录 | 说明 |
 |------|------|
-| `src/pages/` | 16 个页面组件（Dashboard、Reminders、Devices、Documents、Approvals 等） |
+| `src/pages/` | 21 个页面组件（Dashboard、Reminders、Devices、DeviceDetail、Documents、WorkOrders、Calibration 等） |
+| `src/components/` | 复用组件（`DocPreviewDialog` 文档预览、布局、图表等） |
+| `src/composables` · `src/utils/` | `useMediaQuery` 响应式断点、`deviceQr.js` 二维码与标签排版 |
 | `src/router/index.js` | Vue Router 配置；除 `/login` 外均需 token，`meta.requiresAdmin` 限制管理员页 |
 | `src/api/` | Axios 封装，按模块拆分 JS 文件 |
 | `src/styles/theme.css` | 全局样式，含 768px 以下响应式（表格首列吸附、低频列隐藏） |
 
 **认证流程**：登录返回 Access/Refresh Token 存 `localStorage` → Axios 请求拦截加 Bearer 头 → 401 时自动刷新令牌 → 刷新失败跳登录页。
 
-**响应式**：`@media (max-width: 768px)` 下表格字号缩小、`.table-card` 首列 sticky、`.low-priority-col` 隐藏、筛选栏纵向排列。
+**响应式**：`@media (max-width: 768px)` 下表格字号缩小、`.table-card` 首列 sticky、`.low-priority-col` 隐藏、筛选栏纵向排列。组件内需要按断点改变**结构**（不只是样式）时用 `useMediaQuery(query)` 取布尔值驱动 `v-if` / `:column`，例如：
+
+- 仪表盘 KPI 在 `≤768px` 由双列改单列，`≤480px` 隐藏柱顶金额避免 6 柱重叠
+- 设备详情台账描述 `:column="isNarrow ? 1 : 3"`
+- 超期明细抽屉宽度 `:size="isNarrow ? '100%' : '760px'"`，表格列相应合并
 
 ---
 
@@ -247,6 +273,20 @@ Access Token 短期有效（默认 60 分钟），Refresh Token 长期有效（�
 ```python
 export_to_excel_bytes(prefix, title, headers, rows, column_widths)
 ```
+
+### 为什么统计数字必须同源
+
+仪表盘曾出现「首页超期 4 项，点进去 0 条」：卡片数字来自 `kpi_service.overdue_counts()`（全库聚合），而抽屉明细是前端对已筛选、已截断的列表再 `filter`。两者数据源不同，任何筛选条件或条数上限都会让数字对不上。
+
+现在的约定：
+
+1. **后端出数字也出明细**——`overdue_counts()` 与 `overdue_items()` 共用同一套判定函数，接口层保证 `counts` 之和恒等于明细条数。
+2. **前端不再从列表算统计**——列表页的统计卡取 `/work-orders/stats` 等专用接口，不 `filter` 当前页数据。
+3. **判定口径写进同一条注释**——「已逾期 = 未结状态 且 due_date < 今天」，避免两个模块各自解释。
+
+### 为什么工单要快照检查项
+
+工单创建时把模板检查项复制为 `work_order_items`，而不是运行时关联模板。这样后续修改模板不会改变在途工单的判定标准——GMP 场景下，「当时按什么标准执行」必须可举证。
 
 ---
 
