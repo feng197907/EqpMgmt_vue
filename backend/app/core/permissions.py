@@ -98,6 +98,7 @@ ROUTE_PERMISSION_MAP: List[tuple] = [
     # Menu-level modules — guarded by the configurable permission system.
     ("/api/v1/maintenance-export",    "maintenance"),
     ("/api/v1/maintenance",           "maintenance"),
+    ("/api/v1/reliability",           "maintenance"),
     ("/api/v1/calibration",           "calibration"),
     ("/api/v1/spare-parts",           "spare_parts"),
     ("/api/v1/borrowing",             "borrowing"),

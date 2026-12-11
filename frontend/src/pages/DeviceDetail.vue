@@ -149,6 +149,79 @@
             </div>
           </el-tab-pane>
 
+          <!-- 可靠性指标（MTBF / MTTR） -->
+          <el-tab-pane label="可靠性" name="reliability">
+            <div class="tab-pane-body">
+              <div class="pane-head">
+                <span class="pane-title">可靠性指标</span>
+                <div class="pane-head-right">
+                  <el-select v-model="relDays" size="small" style="width:110px;" @change="loadReliability">
+                    <el-option label="近 30 天" :value="30" />
+                    <el-option label="近 90 天" :value="90" />
+                    <el-option label="近 180 天" :value="180" />
+                    <el-option label="近 365 天" :value="365" />
+                  </el-select>
+                  <el-button size="small" :loading="relLoading" @click="loadReliability">刷新</el-button>
+                </div>
+              </div>
+
+              <div class="rel-summary">
+                <div class="rel-tile">
+                  <span class="rel-value">{{ rel.failure_count ?? 0 }}</span>
+                  <span class="rel-label">故障次数</span>
+                </div>
+                <div class="rel-tile">
+                  <span class="rel-value">{{ fmtHours(rel.downtime_hours) }}</span>
+                  <span class="rel-label">停机总时长(小时)</span>
+                </div>
+                <div class="rel-tile">
+                  <span class="rel-value">{{ fmtHours(rel.mttr_hours) }}</span>
+                  <span class="rel-label">MTTR 平均修复(小时)</span>
+                </div>
+                <div class="rel-tile">
+                  <span class="rel-value">{{ fmtHours(rel.mtbf_hours) }}</span>
+                  <span class="rel-label">MTBF 平均无故障(小时)</span>
+                </div>
+                <div class="rel-tile">
+                  <span class="rel-value" :class="availabilityClass(rel.availability)">
+                    {{ rel.availability == null ? '—' : rel.availability + '%' }}
+                  </span>
+                  <span class="rel-label">可用率</span>
+                </div>
+                <div class="rel-tile">
+                  <span class="rel-value">{{ fmtHours(rel.longest_downtime_hours) }}</span>
+                  <span class="rel-label">最长单次停机(小时)</span>
+                </div>
+              </div>
+
+              <p class="rel-note">
+                统计窗口：近 {{ relDays }} 天。故障次数 = 窗口内维修记录数；停机时长按登记的「停机开始 → 恢复运行」累加
+                （未填恢复时间按当前时间计算）；MTTR = 停机时长 ÷ 停机次数；MTBF =（窗口时长 − 停机时长）÷ 故障次数。
+                建议在「维护管理 - 维修记录」中补全停机时间与故障类别，指标才准确。
+              </p>
+
+              <el-table
+                v-if="relCategoryRows.length"
+                :data="relCategoryRows"
+                size="small"
+                stripe
+                class="rel-category-table"
+              >
+                <el-table-column prop="category" label="故障类别" width="160" />
+                <el-table-column prop="count" label="次数" width="100" align="center" />
+                <el-table-column label="占比" min-width="200">
+                  <template #default="{ row }">
+                    <el-progress
+                      :percentage="row.percent"
+                      :stroke-width="10"
+                      :show-text="false"
+                    />
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </el-tab-pane>
+
         </el-tabs>
       </el-card>
 
@@ -280,6 +353,7 @@ import { listDocuments, downloadDocument, uploadDocument } from '../api/document
 import {
   listMaintenancePlans, listMaintenanceHistory, listRepairRecords,
 } from '../api/maintenance'
+import { getDeviceReliability } from '../api/reliability'
 import { DOC_CATEGORIES, normalizeDocType, docTypeLabel } from '../utils/docCategories'
 
 export default {
@@ -307,6 +381,10 @@ export default {
     const historyLoading = ref(false)
     const repairRows = ref([])
     const repairLoading = ref(false)
+    // ── 可靠性（MTBF / MTTR） ──────────────────────────────
+    const rel = ref({})
+    const relDays = ref(180)
+    const relLoading = ref(false)
     const tabLoaded = ref({ detail: true })
 
     const categories = DOC_CATEGORIES
@@ -384,7 +462,41 @@ export default {
         repairLoading.value = false
       }
     }
-    const LOADERS = { maintenance: loadPlans, history: loadHistory, repair: loadRepairs }
+
+    // 可靠性指标：小时数保留 1 位小数，无数据显示 "—"
+    const fmtHours = (v) => (v == null ? '—' : Number(v).toFixed(1))
+    const availabilityClass = (v) => {
+      if (v == null) return ''
+      if (v < 95) return 'rel-danger'
+      if (v < 98.5) return 'rel-warning'
+      return 'rel-ok'
+    }
+    const relCategoryRows = computed(() => {
+      const map = rel.value?.fault_categories || {}
+      const total = Object.values(map).reduce((a, b) => a + b, 0)
+      return Object.entries(map)
+        .sort((a, b) => b[1] - a[1])
+        .map(([category, count]) => ({
+          category,
+          count,
+          percent: total ? Math.round((count / total) * 1000) / 10 : 0,
+        }))
+    })
+    const loadReliability = async () => {
+      relLoading.value = true
+      try {
+        rel.value = await getDeviceReliability(deviceId, { days: relDays.value })
+      } catch (e) {
+        rel.value = {}
+        ElMessage.error('加载可靠性指标失败')
+      } finally {
+        relLoading.value = false
+      }
+    }
+    const LOADERS = {
+      maintenance: loadPlans, history: loadHistory, repair: loadRepairs,
+      reliability: loadReliability,
+    }
     const onTabChange = (name) => {
       if (!tabLoaded.value[name] && LOADERS[name]) {
         LOADERS[name]()
@@ -495,6 +607,14 @@ export default {
     onMounted(() => {
       load()
       loadDocs()
+      // 支持从维护管理页直接跳到某个 Tab（如 /devices/12?tab=reliability）
+      const tab = String(route.query.tab || '')
+      const days = Number(route.query.days || 0)
+      if ([30, 90, 180, 365].includes(days)) relDays.value = days
+      if (tab && tab !== 'detail' && LOADERS[tab]) {
+        activeTab.value = tab
+        onTabChange(tab)
+      }
     })
 
     return {
@@ -503,6 +623,7 @@ export default {
       categories, docsByType, totalDocs,
       uploadVisible, uploading, uploadRef, uploadFiles, uploadForm,
       statusLabel, statusTagType, docStatusLabel, formatTime,
+      rel, relDays, relLoading, relCategoryRows, fmtHours, availabilityClass, loadReliability,
       maintTypeLabel, urgencyLabel, urgencyTagType, resultLabel, resultTagType,
       docTypeLabel, iconFor, toggleCategory, downloadDoc,
       loadPlans, loadHistory, loadRepairs, onTabChange,
@@ -565,8 +686,45 @@ export default {
   margin: 2px 0 10px;
 }
 .pane-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+.pane-head-right { display: flex; align-items: center; gap: 10px; }
 .pane-foot { margin-top: 10px; text-align: right; }
 .info-desc { margin: 2px 0 4px; }
+
+/* 可靠性指标（MTBF / MTTR） */
+.rel-summary {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.rel-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  background: var(--el-fill-color-lighter, #F9FAFB);
+  border: 1px solid var(--el-border-color-lighter, #EAECF0);
+  border-radius: 8px;
+}
+.rel-value { font-size: 20px; font-weight: 700; color: var(--el-text-color-primary); }
+.rel-label { font-size: 12px; color: var(--el-text-color-secondary, #667085); }
+.rel-danger { color: #B42318; }
+.rel-warning { color: #B54708; }
+.rel-ok { color: #067647; }
+.rel-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary, #667085);
+}
+.rel-category-table { max-width: 560px; }
+
+@media (max-width: 1100px) {
+  .rel-summary { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 640px) {
+  .rel-summary { grid-template-columns: repeat(2, 1fr); }
+}
 
 .docs-section-head {
   display: flex;

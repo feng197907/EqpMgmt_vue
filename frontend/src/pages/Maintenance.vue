@@ -135,7 +135,7 @@
     </el-card>
 
     <!-- 维修记录 -->
-    <el-card>
+    <el-card style="margin-bottom:16px;">
       <template #header><strong>维修记录</strong></template>
       <el-form :inline="true" style="margin-bottom:8px;">
         <el-form-item label="维修内容">
@@ -199,6 +199,92 @@
       </el-table>
     </el-card>
 
+    <!-- 设备可靠性（MTBF / MTTR） -->
+    <el-card>
+      <template #header>
+        <div class="reliability-head">
+          <strong>设备可靠性（MTBF / MTTR）</strong>
+          <div class="reliability-head-right">
+            <el-select v-model="reliabilityDays" style="width:120px;" @change="loadReliability">
+              <el-option label="近 30 天" :value="30" />
+              <el-option label="近 90 天" :value="90" />
+              <el-option label="近 180 天" :value="180" />
+              <el-option label="近 365 天" :value="365" />
+            </el-select>
+            <el-checkbox v-model="reliabilityOnlyFailed" @change="loadReliability">
+              只看有故障的设备
+            </el-checkbox>
+            <el-button size="small" :loading="reliabilityLoading" @click="loadReliability">刷新</el-button>
+          </div>
+        </div>
+      </template>
+
+      <div class="rel-summary">
+        <div class="rel-tile">
+          <span class="rel-value">{{ relSummary.failure_count ?? 0 }}</span>
+          <span class="rel-label">故障次数</span>
+        </div>
+        <div class="rel-tile">
+          <span class="rel-value">{{ fmtHours(relSummary.downtime_hours) }}</span>
+          <span class="rel-label">停机总时长(小时)</span>
+        </div>
+        <div class="rel-tile">
+          <span class="rel-value">{{ fmtHours(relSummary.mttr_hours) }}</span>
+          <span class="rel-label">MTTR 平均修复(小时)</span>
+        </div>
+        <div class="rel-tile">
+          <span class="rel-value">{{ fmtHours(relSummary.mtbf_hours) }}</span>
+          <span class="rel-label">MTBF 平均无故障(小时)</span>
+        </div>
+        <div class="rel-tile">
+          <span class="rel-value" :class="availabilityClass(relSummary.availability)">
+            {{ relSummary.availability == null ? '—' : relSummary.availability + '%' }}
+          </span>
+          <span class="rel-label">设备可用率</span>
+        </div>
+      </div>
+
+      <p class="rel-note">
+        口径：故障次数 = 窗口内维修记录数；停机时长按登记「停机开始 → 恢复运行」累加（未恢复按当前时间）；
+        MTTR = 停机时长 ÷ 停机次数；MTBF =（窗口时长 − 停机时长）÷ 故障次数；可用率 =（窗口时长 − 停机时长）÷ 窗口时长。
+      </p>
+
+      <el-table
+        :data="reliabilityRows"
+        stripe
+        size="small"
+        v-loading="reliabilityLoading"
+        empty-text="该窗口内暂无维修记录"
+        @row-click="goDeviceReliability"
+      >
+        <el-table-column prop="device_code" label="设备编码" width="150" />
+        <el-table-column prop="device_name" label="设备名称" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="criticality" label="关键性" width="80" align="center">
+          <template #default="{ row }">{{ row.criticality || '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="failure_count" label="故障次数" width="90" align="center" />
+        <el-table-column label="停机(小时)" width="100" align="center">
+          <template #default="{ row }">{{ fmtHours(row.downtime_hours) }}</template>
+        </el-table-column>
+        <el-table-column label="MTTR(小时)" width="110" align="center">
+          <template #default="{ row }">{{ fmtHours(row.mttr_hours) }}</template>
+        </el-table-column>
+        <el-table-column label="MTBF(小时)" width="110" align="center">
+          <template #default="{ row }">{{ fmtHours(row.mtbf_hours) }}</template>
+        </el-table-column>
+        <el-table-column label="可用率" width="100" align="center">
+          <template #default="{ row }">
+            <span :class="availabilityClass(row.availability)">
+              {{ row.availability == null ? '—' : row.availability + '%' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="主要故障类别" width="120" align="center">
+          <template #default="{ row }">{{ row.top_fault_category || '—' }}</template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <!-- 维护历史弹窗 -->
     <el-dialog v-model="historyVisible" title="维护历史" width="900px">
       <el-form :inline="true">
@@ -243,15 +329,56 @@
 .plan-actions :deep(.el-button + .el-button) {
   margin-left: 0;
 }
+
+/* 可靠性指标（MTBF / MTTR） */
+.reliability-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.reliability-head-right { display: flex; align-items: center; gap: 12px; }
+.rel-summary {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.rel-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  background: #F9FAFB;
+  border: 1px solid #EAECF0;
+  border-radius: 8px;
+}
+.rel-value { font-size: 20px; font-weight: 700; color: #101828; }
+.rel-label { font-size: 12px; color: #667085; }
+.rel-danger { color: #B42318; font-weight: 600; }
+.rel-warning { color: #B54708; font-weight: 600; }
+.rel-ok { color: #067647; font-weight: 600; }
+.rel-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #667085;
+}
+
+@media (max-width: 1100px) {
+  .rel-summary { grid-template-columns: repeat(3, 1fr); }
+  .reliability-head { flex-wrap: wrap; }
+}
 </style>
 
 <script>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { listDevices } from '../api/devices'
 import api from '../api/auth'
+import { getReliabilityOverview } from '../api/reliability'
 import {
   listMaintenancePlans,
   createMaintenancePlan,
@@ -266,6 +393,7 @@ export default {
   components: { ArrowDown },
   setup() {
     const route = useRoute()
+    const router = useRouter()
     // 维护历史与导出
     const historyVisible = ref(false)
     const historyLoading = ref(false)
@@ -444,6 +572,44 @@ export default {
       }
     }
 
+    // ── 设备可靠性（MTBF / MTTR） ────────────────────────────
+    const reliabilityDays = ref(180)
+    const reliabilityOnlyFailed = ref(true)
+    const reliabilityLoading = ref(false)
+    const reliabilityRows = ref([])
+    const relSummary = ref({})
+
+    const fmtHours = (v) => (v == null ? '—' : Number(v).toFixed(1))
+    const availabilityClass = (v) => {
+      if (v == null) return ''
+      if (v < 95) return 'rel-danger'
+      if (v < 98.5) return 'rel-warning'
+      return 'rel-ok'
+    }
+    const loadReliability = async () => {
+      reliabilityLoading.value = true
+      try {
+        const data = await getReliabilityOverview({
+          days: reliabilityDays.value,
+          only_with_failures: reliabilityOnlyFailed.value,
+        })
+        relSummary.value = data.summary || {}
+        reliabilityRows.value = data.devices || []
+      } catch (e) {
+        relSummary.value = {}
+        reliabilityRows.value = []
+        ElMessage.error('加载可靠性指标失败')
+      } finally {
+        reliabilityLoading.value = false
+      }
+    }
+    const goDeviceReliability = (row) => {
+      router.push({
+        path: `/devices/${row.device_id}`,
+        query: { tab: 'reliability', days: reliabilityDays.value },
+      })
+    }
+
     const openHistory = () => {
       historyVisible.value = true
       loadHistory()
@@ -498,6 +664,7 @@ export default {
       form.next_due_date = tomorrow.toISOString().split('T')[0]
       await loadDevices()
       await loadAll()
+      loadReliability()
     })
 
     return {
@@ -505,6 +672,8 @@ export default {
       form, recordForm, repairForm,
       savingPlan, savingRecord, savingRepair,
       historyVisible, historyLoading, historyRows, historyFilters, years,
+      reliabilityDays, reliabilityOnlyFailed, reliabilityLoading, reliabilityRows, relSummary,
+      fmtHours, availabilityClass, loadReliability, goDeviceReliability,
       maintTypeLabel, urgencyLabel, urgencyTagType, resultLabel, formatTime,
       createPlan, stopPlan, fillRecordPlan, loadPlanRecords, createRecord,
       createRepair, loadAll, openHistory, loadHistory, handleExport,
