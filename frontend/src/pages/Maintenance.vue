@@ -120,7 +120,12 @@
 
     <!-- 维护记录列表 -->
     <el-card style="margin-bottom:16px;">
-      <template #header><strong>维护记录</strong></template>
+      <template #header>
+        <strong>维护记录</strong>
+        <span v-if="currentPlanId" style="margin-left:12px;color:#999;">
+          计划 {{ currentPlanId }} 的记录
+        </span>
+      </template>
       <el-table :data="records" stripe empty-text="暂无维护记录">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="content" label="内容" />
@@ -527,9 +532,11 @@ export default {
       }
     }
 
-    const fillRecordPlan = (planId) => {
+    const fillRecordPlan = async (planId) => {
       currentPlanId.value = planId
       recordForm.content = recordForm.content || ''
+      // 切换计划时同步加载该计划下的记录，避免列表停留在上一条计划或显示为空
+      await loadPlanRecords(planId)
     }
 
     const loadPlanRecords = async (planId) => {
