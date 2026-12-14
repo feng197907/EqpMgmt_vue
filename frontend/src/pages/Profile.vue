@@ -45,6 +45,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../api/auth'
 import { PASSWORD_HINT, validatePassword } from '../utils/passwordPolicy'
+import { userRoleLabel } from '../utils/fieldLabels'
 
 export default {
   setup() {
@@ -82,16 +83,7 @@ export default {
       ],
     }
 
-    const roleLabelMap = {
-      admin: '管理员',
-      equipment_engineer: '设备工程师',
-      quality_engineer: '质量工程师',
-      operator: '操作员',
-      maintenance_engineer: '维修工程师',
-      viewer: '查看者',
-    }
-
-    const roleLabel = computed(() => roleLabelMap[currentUser.value?.role] || currentUser.value?.role || '-')
+    const roleLabel = computed(() => userRoleLabel(currentUser.value?.role))
 
     const roleTagType = computed(() => {
       const map = { admin: 'danger', equipment_engineer: 'success', quality_engineer: 'warning', operator: 'info', maintenance_engineer: '', viewer: 'info' }

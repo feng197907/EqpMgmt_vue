@@ -40,7 +40,7 @@
           <el-table-column prop="location" label="位置" width="160" />
           <el-table-column prop="status" label="状态" width="80">
             <template #default="{ row }">
-              <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">{{ row.status }}</el-tag>
+              <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">{{ deviceStatusLabel(row.status) }}</el-tag>
             </template>
           </el-table-column>
         </el-table>
@@ -51,11 +51,13 @@
         <template #header><span style="font-weight:bold;">文档 ({{ results.documents.length }})</span></template>
         <el-table :data="results.documents" stripe size="small">
           <el-table-column prop="doc_name" label="名称" min-width="200" />
-          <el-table-column prop="doc_type" label="类型" width="120" />
+          <el-table-column prop="doc_type" label="类型" width="120">
+            <template #default="{ row }">{{ documentTypeLabel(row.doc_type) }}</template>
+          </el-table-column>
           <el-table-column prop="version" label="版本" width="80" />
           <el-table-column prop="status" label="状态" width="80">
             <template #default="{ row }">
-              <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">{{ row.status }}</el-tag>
+              <el-tag :type="row.status === 'active' ? 'success' : 'info'" size="small">{{ documentStatusLabel(row.status) }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column prop="uploaded_by" label="上传者" width="120" />
@@ -72,7 +74,7 @@
           <el-table-column prop="borrow_date" label="日期" width="120" />
           <el-table-column prop="status" label="状态" width="100">
             <template #default="{ row }">
-              <el-tag :type="row.status === 'borrowed' ? 'warning' : 'success'" size="small">{{ row.status }}</el-tag>
+              <el-tag :type="row.status === 'borrowed' ? 'warning' : 'success'" size="small">{{ borrowStatusLabel(row.status) }}</el-tag>
             </template>
           </el-table-column>
         </el-table>
@@ -89,6 +91,12 @@ import { ref, computed } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { search as doSearchApi } from '../api/audit'
+import {
+  deviceStatusLabel,
+  documentStatusLabel,
+  documentTypeLabel,
+  borrowStatusLabel,
+} from '../utils/fieldLabels'
 
 export default {
   components: { Search },
@@ -120,7 +128,10 @@ export default {
       }
     }
 
-    return { q, type, results, searched, searching, hasResults, doSearch }
+    return {
+      q, type, results, searched, searching, hasResults, doSearch,
+      deviceStatusLabel, documentStatusLabel, documentTypeLabel, borrowStatusLabel,
+    }
   },
 }
 </script>

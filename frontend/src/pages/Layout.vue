@@ -146,7 +146,7 @@
           </div>
           <div class="sidebar-user-info">
             <div class="sidebar-user-name">{{ user?.username || '用户' }}</div>
-            <div class="sidebar-user-role">{{ user?.role || '—' }}</div>
+            <div class="sidebar-user-role">{{ userRoleLabel(user?.role) }}</div>
           </div>
           <el-tooltip content="退出登录" placement="right">
             <el-icon class="sidebar-logout-btn" @click="logout">
@@ -216,7 +216,7 @@
               {{ (user?.username || 'U')[0].toUpperCase() }}
             </div>
             <span class="header-user-name">{{ user?.username || '用户' }}</span>
-            <el-tag size="small" class="header-role-tag">{{ user?.role || '—' }}</el-tag>
+            <el-tag size="small" class="header-role-tag">{{ userRoleLabel(user?.role) }}</el-tag>
           </router-link>
         </div>
       </el-header>
@@ -239,6 +239,7 @@ import {
 } from '@element-plus/icons-vue'
 import api from '../api/auth'
 import { setCurrentUser, clearPermissions, hasPerm } from '../utils/permissions'
+import { userRoleLabel } from '../utils/fieldLabels'
 
 // 移动端断点：与 theme.css 中的媒体查询保持一致
 const MOBILE_QUERY = '(max-width: 768px)'
@@ -413,7 +414,7 @@ export default {
 
     return {
       user, collapsed, sidebarWidth, activeMenu, currentPage,
-      isAdmin, isEsSigner, hasPerm, pendingResetCount, reminderTotal,
+      isAdmin, isEsSigner, hasPerm, pendingResetCount, reminderTotal, userRoleLabel,
       toggleCollapse, logout, fetchPendingCount, fetchReminderTotal,
       isMobile, mobileOpen, openMobileNav, closeMobileNav,
     }

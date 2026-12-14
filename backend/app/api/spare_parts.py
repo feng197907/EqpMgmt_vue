@@ -21,6 +21,7 @@ from backend.app.schemas.spare_part import (
     AlertOut,
 )
 from backend.app.services import spare_part_service
+from backend.app.utils.field_labels import SPARE_CATEGORY_LABELS, label
 
 router = APIRouter()
 
@@ -143,8 +144,8 @@ def export_spare_parts(
                "安全下限", "安全上限", "加权均价", "供应商", "备注"]
     widths = [16, 24, 12, 18, 8, 16, 12, 12, 12, 14, 20, 30]
     rows = [
-        [p.code, p.name, p.category, p.specification, p.unit, p.brand,
-         p.current_stock, p.safety_stock_min, p.safety_stock_max,
+        [p.code, p.name, label(p.category, SPARE_CATEGORY_LABELS), p.specification,
+         p.unit, p.brand, p.current_stock, p.safety_stock_min, p.safety_stock_max,
          float(p.weighted_avg_price or 0), p.supplier_name, p.remark]
         for p in parts
     ]

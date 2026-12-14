@@ -90,7 +90,7 @@
         </el-table-column>
         <el-table-column label="结果" width="90" align="center">
           <template #default="{ row }">
-            <el-tag v-if="row.result" :type="resultType(row.result)" size="small">{{ row.result }}</el-tag>
+            <el-tag v-if="row.result" :type="resultType(row.result)" size="small">{{ calibrationResultLabel(row.result) }}</el-tag>
             <span v-else class="row-meta">—</span>
           </template>
         </el-table-column>
@@ -288,7 +288,7 @@
         </el-table-column>
         <el-table-column label="结果" width="90">
           <template #default="{ row }">
-            <el-tag :type="resultType(row.result)" size="small">{{ row.result }}</el-tag>
+            <el-tag :type="resultType(row.result)" size="small">{{ calibrationResultLabel(row.result) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="certificate_no" label="证书编号" min-width="130" show-overflow-tooltip>
@@ -336,6 +336,7 @@ import {
   listDevicesWithoutProfile,
   saveCalibrationProfile,
 } from '../api/calibration'
+import { calibrationResultLabel } from '../utils/fieldLabels'
 
 export default {
   name: 'CalibrationPage',
@@ -614,7 +615,7 @@ export default {
     return {
       rows, displayRows, withoutProfile, loading, keyword, onlyDue, overdueOnly,
       toggleOverdue, Search, exporting, doExport,
-      dueSoonCount, overdueCount, dueState, resultType,
+      dueSoonCount, overdueCount, dueState, resultType, calibrationResultLabel,
       profileVisible, profileSaving, profileDevice, profileForm,
       recordsVisible, recordsLoading, recordSaving, recordDevice, records,
       showRecordForm, recordForm, withoutVisible,

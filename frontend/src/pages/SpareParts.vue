@@ -269,15 +269,10 @@ import {
   listSpareParts, createSparePart, updateSparePart, deleteSparePart,
   inboundSparePart, consumeSparePart, getSpareStats, exportSpareParts,
 } from '../api/spare_parts'
-
-const categories = [
-  ['mechanical', '机械件'],
-  ['electrical', '电气件'],
-  ['seal', '密封件'],
-  ['filter', '过滤耗材'],
-  ['lubricant', '润滑油脂'],
-  ['other', '其他'],
-]
+import {
+  SPARE_CATEGORIES as categories,
+  spareCategoryLabel as categoryLabel,
+} from '../utils/fieldLabels'
 
 export default {
   components: { Plus, Box },
@@ -314,11 +309,6 @@ export default {
     const rules = {
       name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
       category: [{ required: true, message: '请选择分类', trigger: 'change' }],
-    }
-
-    const categoryLabel = (v) => {
-      const item = categories.find((c) => c[0] === v)
-      return item ? item[1] : v
     }
 
     const resetForm = () => {

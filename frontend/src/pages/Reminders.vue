@@ -138,14 +138,18 @@
             <el-tab-pane label="备件预警" name="alerts">
               <el-table :data="reminders.spare_alerts" stripe size="small" empty-text="无预警">
                 <el-table-column prop="spare_part_id" label="备件ID" width="90" />
-                <el-table-column prop="alert_type" label="预警类型" min-width="120" />
+                <el-table-column prop="alert_type" label="预警类型" min-width="120">
+                  <template #default="{ row }">{{ spareAlertTypeLabel(row.alert_type) }}</template>
+                </el-table-column>
                 <el-table-column prop="current_stock" label="当前库存" width="100" />
               </el-table>
             </el-tab-pane>
             <el-tab-pane label="待变更" name="changes">
               <el-table :data="reminders.device_changes" stripe size="small" empty-text="无待变更">
                 <el-table-column prop="device_id" label="设备ID" width="90" />
-                <el-table-column prop="new_status" label="目标状态" width="110" />
+                <el-table-column prop="new_status" label="目标状态" width="110">
+                  <template #default="{ row }">{{ deviceStatusLabel(row.new_status) }}</template>
+                </el-table-column>
                 <el-table-column prop="reason" label="原因" min-width="140" show-overflow-tooltip />
               </el-table>
             </el-tab-pane>
@@ -161,6 +165,11 @@
 import { ref, reactive, onMounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import api from '../api/auth'
+import {
+  deviceStatusLabel,
+  maintenanceTypeLabel as maintTypeLabel,
+  spareAlertTypeLabel,
+} from '../utils/fieldLabels'
 
 export default {
   name: 'RemindersPage',
@@ -191,11 +200,12 @@ export default {
     }
 
     const severityType = (s) => ({ danger: 'danger', warning: 'warning', info: 'info' }[s] || 'info')
-    const maintTypeLabel = (t) =>
-      ({ calibration: '校准', preventive: '预防性维护', corrective: '故障维修', inspection: '定期检查' }[t] || t)
 
     onMounted(load)
-    return { loading, todoTab, reminders, summary, load, severityType, maintTypeLabel }
+    return {
+      loading, todoTab, reminders, summary, load, severityType, maintTypeLabel,
+      deviceStatusLabel, spareAlertTypeLabel,
+    }
   },
 }
 </script>

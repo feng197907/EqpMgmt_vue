@@ -307,9 +307,13 @@
       <el-table :data="historyRows" stripe size="small" v-loading="historyLoading" empty-text="暂无维护历史">
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="device_id" label="设备ID" width="90" />
-        <el-table-column prop="maintenance_type" label="类型" width="110" />
+        <el-table-column prop="maintenance_type" label="类型" width="110">
+          <template #default="{ row }">{{ maintTypeLabel(row.maintenance_type) }}</template>
+        </el-table-column>
         <el-table-column prop="content" label="内容" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="result" label="结果" width="90" />
+        <el-table-column prop="result" label="结果" width="90">
+          <template #default="{ row }">{{ resultLabel(row.result) }}</template>
+        </el-table-column>
         <el-table-column prop="performed_by" label="执行人" width="120" />
         <el-table-column prop="performed_at" label="执行时间" width="140">
           <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
@@ -388,6 +392,11 @@ import {
   createRepairRecord,
   listRepairRecords,
 } from '../api/maintenance'
+import {
+  maintenanceTypeLabel as maintTypeLabel,
+  maintenanceResultLabel as resultLabel,
+  urgencyLabel,
+} from '../utils/fieldLabels'
 
 export default {
   components: { ArrowDown },
@@ -433,11 +442,7 @@ export default {
       return item ? `${item.device_code} - ${item.device_name}` : '未选择'
     })
 
-    const maintTypeLabel = (t) =>
-      ({ calibration: '校准', preventive: '预防性维护', corrective: '故障维修', inspection: '定期检查' }[t] || t)
     // 后端 calc_urgency 会返回 4 种值：success / warning / danger / info（7 天内）
-    const urgencyLabel = (u) =>
-      ({ success: '正常', warning: '即将到期', danger: '已过期', info: '临近到期' }[u] || u)
     const urgencyTagType = (u) =>
       ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
     // 后端返回 ISO 时间（2025-12-04T15:30:00），列表只显示到分钟
@@ -446,7 +451,6 @@ export default {
       const t = String(v).replace('T', ' ')
       return t.length >= 16 ? t.slice(0, 16) : t
     }
-    const resultLabel = (r) => ({ qualified: '合格', pending: '待处理', unqualified: '不合格', fixed: '已修复' }[r] || r)
 
     const loadDevices = async () => {
       devices.value = await listDevices()

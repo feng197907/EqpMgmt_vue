@@ -475,6 +475,7 @@ import { createDeviceChange } from '../api/device_changes'
 import BarcodeScanner from '../components/BarcodeScanner.vue'
 import { buildDeviceQrPayload, makeQrDataUrl, printDeviceLabels } from '../utils/deviceQr'
 import { parseDeviceBarcode } from '../utils/barcode'
+import { deviceStatusLabel as statusLabel } from '../utils/fieldLabels'
 
 export default {
   name: 'DevicesPage',
@@ -506,11 +507,6 @@ export default {
       { value: 'standby', label: '待机' },
       { value: 'repair', label: '维修' },
     ]
-    const statusLabels = {
-      active: '运行中', maintenance: '维护中', inactive: '停用', retired: '报废',
-      debug: '调试', standby: '待机', repair: '维修',
-    }
-    const statusLabel = (s) => statusLabels[s] || s || '—'
     const statusTagType = (s) => ({
       active: 'success', maintenance: 'warning', repair: 'danger',
       inactive: 'info', retired: 'info', debug: 'primary', standby: 'info',

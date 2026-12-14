@@ -10,6 +10,12 @@ from backend.app.api.deps import get_db, get_current_user
 from backend.app.models.user import User
 from backend.app.services import maintenance_service
 from backend.app.utils.excel_export import export_to_excel_bytes
+from backend.app.utils.field_labels import (
+    MAINTENANCE_RESULT_LABELS,
+    MAINTENANCE_TYPE_LABELS,
+    URGENCY_LABELS,
+    label,
+)
 
 router = APIRouter()
 
@@ -34,8 +40,10 @@ def export_plans(
     headers = ["设备编码", "设备名称", "维护类型", "周期(天)", "下次到期", "紧迫度", "状态", "创建人"]
     widths = [16, 22, 14, 12, 14, 12, 12, 14]
     rows = [
-        [r.get("device_code"), r.get("device_name"), r.get("maintenance_type"),
-         r.get("interval_days"), r.get("next_due_date"), r.get("urgency"),
+        [r.get("device_code"), r.get("device_name"),
+         label(r.get("maintenance_type"), MAINTENANCE_TYPE_LABELS),
+         r.get("interval_days"), r.get("next_due_date"),
+         label(r.get("urgency"), URGENCY_LABELS),
          "关闭" if r.get("is_closed") else "进行中", r.get("created_by")]
         for r in rows_data
     ]
@@ -81,7 +89,8 @@ def export_history(
     headers = ["ID", "设备ID", "类型", "内容", "结果", "执行人", "执行时间", "使用备件"]
     widths = [8, 10, 14, 40, 12, 14, 20, 24]
     rows = [
-        [r.id, r.device_id, r.maintenance_type, r.content, r.result,
+        [r.id, r.device_id, label(r.maintenance_type, MAINTENANCE_TYPE_LABELS),
+         r.content, label(r.result, MAINTENANCE_RESULT_LABELS),
          r.performed_by, str(r.performed_at) if r.performed_at else "", r.parts_used]
         for r in records
     ]
@@ -99,7 +108,8 @@ def export_repairs(
     headers = ["ID", "设备ID", "维修内容", "结果", "维修人", "维修时间", "使用备件"]
     widths = [8, 10, 40, 12, 14, 20, 24]
     rows = [
-        [r.id, r.device_id, r.content, r.result, r.performed_by,
+        [r.id, r.device_id, r.content,
+         label(r.result, MAINTENANCE_RESULT_LABELS), r.performed_by,
          str(r.performed_at) if r.performed_at else "", r.parts_used]
         for r in records
     ]

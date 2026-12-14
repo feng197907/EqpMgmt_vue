@@ -17,6 +17,7 @@ from backend.app.models.document import Document, DocumentVersion
 from backend.app.models.approval import ApprovalRequest, ApprovalStep
 from backend.app.models.user import User
 from backend.app.services.audit_service import log_action
+from backend.app.utils.field_labels import DOC_TYPE_LABELS, label
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────
@@ -172,13 +173,7 @@ def list_documents_page(
 
 
 # 批量下载时 zip 内的分类目录名（与前端 docCategories.js 保持一致）
-DOC_TYPE_DIRS = {
-    "manual": "手册", "calibration": "校准记录", "certificate": "证书",
-    "drawing": "图纸", "urs": "URS", "sop": "SOP规程",
-    "iq": "IQ验证", "oq": "OQ验证", "pq": "PQ验证",
-    "history": "设备履历表", "maintenance": "维护记录", "repair": "维修记录",
-    "book": "手册", "other": "其他",
-}
+DOC_TYPE_DIRS = DOC_TYPE_LABELS
 
 
 def build_documents_zip(

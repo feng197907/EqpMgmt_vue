@@ -92,6 +92,11 @@ import { ref, reactive, onMounted } from 'vue'
 import { Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import api from '../api/auth'
+import {
+  AUDIT_ACTION_LABELS,
+  auditActionLabel as actionLabel,
+  auditTargetLabel as targetLabel,
+} from '../utils/fieldLabels'
 
 export default {
   name: 'AuditLogsPage',
@@ -147,74 +152,6 @@ export default {
       } catch (e) { /* ignore */ }
     }
 
-    // 审计动作与目标类型的中文映射：把后端枚举直接丢给使用者没有意义
-    const ACTION_LABELS = {
-      approve_device_change: '通过设备变更',
-      approve_request: '通过审批',
-      archive_doc_version: '归档文档版本',
-      borrow_document: '借阅文档',
-      cancel_password_reset: '撤销密码重置',
-      change_password: '修改密码',
-      close_maintenance_plan: '关闭维护计划',
-      consume_spare_part: '消耗备件',
-      create_device: '新增设备',
-      create_device_change: '提交设备变更',
-      create_maintenance_plan: '新增维护计划',
-      create_maintenance_record: '新增维护记录',
-      create_password_reset: '申请密码重置',
-      create_repair_record: '新增维修记录',
-      create_signature: '创建签名',
-      create_spare_part: '新增备件',
-      create_user: '新增用户',
-      delete_borrow_record: '删除借阅记录',
-      delete_device: '删除设备',
-      delete_document: '删除文档',
-      delete_maintenance_plan: '删除维护计划',
-      delete_repair_record: '删除维修记录',
-      delete_signature: '删除签名',
-      delete_spare_part: '删除备件',
-      delete_user: '删除用户',
-      download_doc_version: '下载历史版本',
-      download_document: '下载文档',
-      export_audit_log: '导出审计日志',
-      inbound_spare_part: '备件入库',
-      process_password_reset: '处理密码重置',
-      reject_device_change: '驳回设备变更',
-      reject_request: '驳回审批',
-      resolve_alert: '处理库存预警',
-      return_document: '归还文档',
-      submit_document: '提交文档',
-      unlock_esign: '解锁签名',
-      update_device: '更新设备',
-      update_maintenance_plan: '更新维护计划',
-      update_setting: '更新系统设置',
-      update_spare_part: '更新备件',
-      update_user: '更新用户',
-      upload_document: '上传文档',
-    }
-
-    const TARGET_LABELS = {
-      approval: '审批单',
-      audit_log: '审计日志',
-      borrow_record: '借阅记录',
-      device: '设备',
-      device_change: '设备变更',
-      document: '文档',
-      electronic_signature: '电子签名',
-      esign_lockout: '签名锁定',
-      maintenance_plan: '维护计划',
-      maintenance_record: '维护记录',
-      password_reset: '密码重置',
-      repair_record: '维修记录',
-      spare_part: '备件',
-      spare_part_alert: '库存预警',
-      system_setting: '系统设置',
-      user: '用户',
-    }
-
-    const actionLabel = (a) => ACTION_LABELS[a] || a || '—'
-    const targetLabel = (t) => TARGET_LABELS[t] || t || '—'
-
     // 按语义给动作着色：新增绿 / 删除红 / 驳回橙 / 变更蓝
     const actionType = (a) => {
       if (!a) return 'info'
@@ -231,7 +168,7 @@ export default {
       return str.length > 19 ? str.slice(0, 19) : str
     }
 
-    const actionOptions = Object.keys(ACTION_LABELS).map((k) => ({ value: k, label: ACTION_LABELS[k] }))
+    const actionOptions = Object.keys(AUDIT_ACTION_LABELS).map((k) => ({ value: k, label: AUDIT_ACTION_LABELS[k] }))
 
     const applyFilters = () => { page.value = 1; load() }
 

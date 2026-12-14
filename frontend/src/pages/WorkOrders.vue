@@ -279,14 +279,7 @@ import {
   startWorkOrder,
   submitWorkOrder,
 } from '../api/work_orders'
-
-const STATUS_LABELS = {
-  pending: '待开始',
-  in_progress: '进行中',
-  pending_accept: '待验收',
-  completed: '已完成',
-  cancelled: '已取消',
-}
+import { workOrderStatusLabel as statusLabel } from '../utils/fieldLabels'
 
 export default {
   name: 'WorkOrdersPage',
@@ -362,7 +355,6 @@ export default {
       router.replace({ path: route.path, query })
     }
 
-    const statusLabel = (s) => STATUS_LABELS[s] || s
     const statusType = (s) => ({
       pending: 'info',
       in_progress: 'primary',

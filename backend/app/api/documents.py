@@ -23,6 +23,11 @@ from backend.app.schemas.document import (
     DocumentVersionOut,
 )
 from backend.app.services import document_service
+from backend.app.utils.field_labels import (
+    DOCUMENT_STATUS_LABELS,
+    DOC_TYPE_LABELS,
+    label,
+)
 
 router = APIRouter()
 
@@ -248,21 +253,12 @@ def export_documents(
     rows = document_service.list_documents(
         db, q=q, device_id=device_id, doc_type=doc_type, uploader=uploader,
     )
-    doc_type_labels = {
-        "manual": "手册", "calibration": "校准记录", "certificate": "证书",
-        "drawing": "图纸", "urs": "URS", "sop": "SOP规程", "iq": "IQ验证",
-        "oq": "OQ验证", "pq": "PQ验证", "history": "设备履历表",
-        "maintenance": "维护记录", "repair": "维修记录", "book": "手册", "other": "其他",
-    }
-    status_labels = {
-        "draft": "草稿", "pending": "待审批", "active": "已生效", "archived": "已归档",
-    }
     headers = ["文档ID", "设备ID", "文档名称", "类型", "版本", "状态",
                "上传者", "上传时间", "下载次数", "复审周期(天)", "下次复审", "备注"]
     widths = [10, 10, 32, 12, 10, 12, 14, 20, 12, 14, 14, 30]
     data = [
-        [d.id, d.device_id, d.doc_name, doc_type_labels.get(d.doc_type, d.doc_type),
-         d.version, status_labels.get(d.status, d.status), d.uploaded_by,
+        [d.id, d.device_id, d.doc_name, label(d.doc_type, DOC_TYPE_LABELS),
+         d.version, label(d.status, DOCUMENT_STATUS_LABELS), d.uploaded_by,
          d.upload_time.strftime("%Y-%m-%d %H:%M") if d.upload_time else "",
          d.download_count or 0, d.review_cycle_days,
          d.next_review_date.isoformat() if d.next_review_date else "", d.remarks]

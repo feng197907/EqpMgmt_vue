@@ -14,6 +14,7 @@ from backend.app.api.deps import get_db, require_admin, get_current_user
 from backend.app.models.user import User
 from backend.app.schemas.device import DeviceCreate, DeviceOut, DeviceUpdate
 from backend.app.services import device_service
+from backend.app.utils.field_labels import DEVICE_STATUS_LABELS, label
 
 router = APIRouter()
 
@@ -70,13 +71,9 @@ def export_devices(
         "投运日期", "保修到期", "设备责任人", "验证状态",
     ]
     widths = [16, 24, 18, 18, 12, 18, 20, 20, 18, 16, 16, 12, 14, 14, 14, 14]
-    status_labels = {
-        "active": "运行中", "maintenance": "维护中", "inactive": "停用", "retired": "报废",
-        "debug": "调试", "standby": "待机", "repair": "维修",
-    }
     data = [
         [d.device_code, d.device_name, d.model, d.location,
-         status_labels.get(d.status, d.status), d.serial_no, d.manufacturer,
+         label(d.status, DEVICE_STATUS_LABELS), d.serial_no, d.manufacturer,
          d.supplier, d.asset_no, d.department, d.production_line, d.criticality,
          d.commission_date, d.warranty_until, d.owner, d.validation_status]
         for d in devices

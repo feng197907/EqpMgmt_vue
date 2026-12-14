@@ -35,9 +35,7 @@
           @clear="applyFilters"
         />
         <el-select v-model="filters.type" class="filter-select" placeholder="文档类型" clearable @change="applyFilters">
-          <el-option label="手册" value="manual" />
-          <el-option label="校准记录" value="calibration" />
-          <el-option label="证书" value="certificate" />
+          <el-option v-for="c in DOC_CATEGORIES" :key="c.key" :label="c.label" :value="c.key" />
         </el-select>
         <el-select
           v-model="filters.device_id"
@@ -249,6 +247,11 @@ import {
   listDocumentVersions, downloadDocumentVersion, reviewDocument
 } from '../api/documents'
 import { listDevices } from '../api/devices'
+import { DOC_CATEGORIES } from '../utils/docCategories'
+import {
+  documentStatusLabel as statusLabel,
+  documentTypeLabel as docTypeLabel,
+} from '../utils/fieldLabels'
 
 export default {
   name: 'DocumentsPage',
@@ -435,16 +438,6 @@ export default {
       const t = String(v).replace('T', ' ')
       return t.length >= 16 ? t.slice(0, 16) : t
     }
-    const statusLabel = (status) => {
-      const map = { active: '已生效', draft: '草稿', pending: '待审批', archived: '已归档' }
-      return map[status] || status
-    }
-
-    const docTypeLabel = (type) => {
-      const map = { manual: '手册', calibration: '校准', certificate: '证书' }
-      return map[type] || type
-    }
-
     // 版本历史
     const openVersions = async (doc) => {
       currentDoc.value = doc
@@ -483,6 +476,7 @@ export default {
 
     return {
       docs, devices, loading, zipLoading, exporting, exportExcel, filters, Search, filteredDocs,
+      DOC_CATEGORIES,
       page, pageSize, total, onSizeChange,
       previewVisible, previewDoc, openPreview,
       versionDialogVisible, versions, versionsLoading, currentDoc,

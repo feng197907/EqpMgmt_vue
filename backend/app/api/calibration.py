@@ -14,6 +14,7 @@ from backend.app.schemas.calibration import (
     CalibrationRecordOut,
 )
 from backend.app.services import calibration_service
+from backend.app.utils.field_labels import CALIBRATION_RESULT_LABELS, label
 
 router = APIRouter()
 
@@ -59,7 +60,8 @@ def export_profiles(
             profile.get("tolerance"), profile.get("uncertainty"),
             profile.get("standard_asset_no"), profile.get("standard_valid_until"),
             profile.get("cycle_days"), profile.get("last_calibrated_at"),
-            profile.get("next_due_date"), profile.get("result"),
+            profile.get("next_due_date"),
+            label(profile.get("result"), CALIBRATION_RESULT_LABELS),
             profile.get("certificate_no"),
             "启用" if profile.get("is_active") else "停用",
             profile.get("remark"),

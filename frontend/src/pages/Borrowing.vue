@@ -46,7 +46,7 @@
         <el-table-column label="状态" width="120">
           <template #default="{ row }">
             <el-tag :type="row.status === 'borrowed' ? 'warning' : 'success'" size="small">
-              {{ row.status === 'borrowed' ? '借出' : '已归还' }}
+              {{ borrowStatusLabel(row.status) }}
             </el-tag>
             <div v-if="row.actual_return_date" class="cell-sub">{{ row.actual_return_date }}</div>
           </template>
@@ -117,6 +117,10 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { listBorrowRecords, myBorrowRecords, borrowDocument, returnDocument, deleteBorrowRecord } from '../api/borrowing'
 import { listDocuments } from '../api/documents'
 import api from '../api/auth'
+import {
+  documentTypeLabel as docTypeLabel,
+  borrowStatusLabel,
+} from '../utils/fieldLabels'
 
 export default {
   components: { Plus },
@@ -149,8 +153,6 @@ export default {
       doc_id: [{ required: true, message: '请选择文档', trigger: 'change' }],
       borrower: [{ required: true, message: '请输入借阅人', trigger: 'blur' }],
     }
-
-    const docTypeLabel = (type) => ({ manual: '手册', calibration: '校准记录', certificate: '证书' }[type] || type)
 
     const load = async () => {
       loading.value = true
@@ -224,7 +226,7 @@ export default {
       records, loading, borrowing, activeTab, borrowVisible,
       availableDocs, borrowFormRef, borrowForm, borrowRules,
       borrowingEnabled,
-      load, openBorrow, doBorrow, doReturn, del, docTypeLabel,
+      load, openBorrow, doBorrow, doReturn, del, docTypeLabel, borrowStatusLabel,
     }
   },
 }

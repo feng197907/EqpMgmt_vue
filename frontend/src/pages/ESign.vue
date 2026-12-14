@@ -114,6 +114,10 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Lock } from '@element-plus/icons-vue'
 import { getSignatures, createSignature } from '../api/esign'
+import {
+  esignMeaningLabel,
+  esignRecordTypeLabel as recordTypeLabel,
+} from '../utils/fieldLabels'
 
 export default {
   components: { Lock },
@@ -141,25 +145,8 @@ export default {
       password: [{ required: true, message: '请输入确认密码', trigger: 'blur' }],
     }
 
-    const meaningLabelMap = {
-      approved: '审批通过',
-      reviewed: '已审核',
-      executed: '已执行',
-      released: '已放行',
-    }
-
-    const recordTypeLabel = (type) => {
-      const map = {
-        approval: '审批',
-        maintenance_plan: '维护计划',
-        document: '文档',
-        device_change: '设备变更',
-      }
-      return map[type] || type
-    }
-
     const onMeaningChange = (val) => {
-      form.sign_meaning_label = meaningLabelMap[val] || val
+      form.sign_meaning_label = esignMeaningLabel(val)
     }
 
     const load = async () => {

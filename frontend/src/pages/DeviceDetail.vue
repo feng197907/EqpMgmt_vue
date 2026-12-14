@@ -201,7 +201,7 @@
                     <div v-if="event.detail" class="timeline-card__detail">{{ event.detail }}</div>
                     <div class="timeline-card__meta">
                       <span v-if="event.actor">操作人 {{ event.actor }}</span>
-                      <span v-if="event.status">状态 {{ event.status }}</span>
+                      <span v-if="event.status">状态 {{ anyStatusLabel(event.status) }}</span>
                     </div>
                   </div>
                 </el-timeline-item>
@@ -447,6 +447,14 @@ import DocPreviewDialog from '../components/DocPreviewDialog.vue'
 import { buildDeviceQrPayload, downloadQrPng, makeQrDataUrl } from '../utils/deviceQr'
 import { DOC_CATEGORIES, normalizeDocType, docTypeLabel } from '../utils/docCategories'
 import { useMediaQuery } from '../utils/useMediaQuery'
+import {
+  deviceStatusLabel as statusLabel,
+  documentStatusLabel as docStatusLabel,
+  maintenanceTypeLabel as maintTypeLabel,
+  urgencyLabel,
+  maintenanceResultLabel as resultLabel,
+  anyStatusLabel,
+} from '../utils/fieldLabels'
 
 export default {
   name: 'DeviceDetail',
@@ -494,19 +502,10 @@ export default {
     })
     const totalDocs = computed(() => allDocs.value.length)
 
-    const statusLabels = {
-      active: '运行中', maintenance: '维护中', inactive: '停用', retired: '报废',
-      debug: '调试', standby: '待机', repair: '维修',
-    }
-    const statusLabel = (s) => statusLabels[s] || s || '—'
     const statusTagType = (s) => ({
       active: 'success', maintenance: 'warning', repair: 'danger',
       inactive: 'info', retired: 'info', debug: 'primary', standby: 'info',
     }[s] || 'info')
-
-    const docStatusLabel = (s) => ({
-      active: '已生效', draft: '草稿', pending: '待审批', archived: '已归档',
-    }[s] || s || '—')
 
     const formatTime = (v) => {
       if (!v) return '—'
@@ -514,15 +513,8 @@ export default {
       return t.length >= 16 ? t.slice(0, 16) : t
     }
 
-    // 维护 / 维修字段的中文映射（与维护管理页保持一致）
-    const maintTypeLabel = (t) =>
-      ({ calibration: '校准', preventive: '预防性维护', corrective: '故障维修', inspection: '定期检查' }[t] || t || '—')
-    const urgencyLabel = (u) =>
-      ({ success: '正常', warning: '即将到期', danger: '已过期', info: '临近到期' }[u] || u || '—')
     const urgencyTagType = (u) =>
       ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
-    const resultLabel = (r) =>
-      ({ qualified: '合格', pending: '待处理', unqualified: '不合格', fixed: '已修复' }[r] || r || '—')
     const resultTagType = (r) =>
       ({ qualified: 'success', fixed: 'success', pending: 'warning', unqualified: 'danger' }[r] || 'info')
 
@@ -798,6 +790,7 @@ export default {
       previewVisible, previewDoc, openPreview,
       qrVisible, qrLoading, qrDataUrl, qrPayload, openQr, copyQrPayload, downloadQr,
       timeline, timelineEvents, timelineLoading, timelineTypes, timelineDotType, loadTimeline,
+      anyStatusLabel,
     }
   },
 }

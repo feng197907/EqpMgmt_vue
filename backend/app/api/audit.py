@@ -19,6 +19,7 @@ from backend.app.schemas.settings import SettingOut, SettingUpdate
 from backend.app.services import audit_service
 from backend.app.services import settings_service
 from backend.app.services import search_service
+from backend.app.utils.field_labels import audit_action_label, audit_target_label
 
 router = APIRouter()
 
@@ -81,7 +82,8 @@ def export_audit_logs(
                "操作前值", "操作后值", "修改原因", "IP"]
     widths = [16, 20, 22, 16, 12, 40, 30, 30, 30, 18]
     data = [
-        [r.user, str(r.log_time) if r.log_time else "", r.action, r.target_type,
+        [r.user, str(r.log_time) if r.log_time else "",
+         audit_action_label(r.action), audit_target_label(r.target_type),
          r.target_id, r.details, r.before_value, r.after_value, r.reason, r.ip_address]
         for r in rows
     ]

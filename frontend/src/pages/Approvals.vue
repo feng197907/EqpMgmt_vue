@@ -39,7 +39,9 @@
       <el-table :data="changeRequests" stripe v-loading="changesLoading" empty-text="暂无待处理的状态变更">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="device_id" label="设备ID" width="90" />
-        <el-table-column prop="new_status" label="目标状态" width="120" />
+        <el-table-column prop="new_status" label="目标状态" width="120">
+          <template #default="{ row }">{{ deviceStatusLabel(row.new_status) }}</template>
+        </el-table-column>
         <el-table-column prop="reason" label="变更原因" min-width="180" show-overflow-tooltip />
         <el-table-column prop="requested_by" label="申请人" width="120" />
         <el-table-column label="操作" width="200">
@@ -58,6 +60,10 @@ import { ref, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api/auth'
 import { listDeviceChanges, decideDeviceChange } from '../api/device_changes'
+import {
+  approvalStatusLabel as statusLabel,
+  deviceStatusLabel,
+} from '../utils/fieldLabels'
 
 export default {
   setup() {
@@ -111,8 +117,6 @@ export default {
     const approve = (id) => signConfirm(id, 'approve')
     const reject = (id) => signConfirm(id, 'reject')
 
-    const statusLabel = (s) => ({ pending: '待审批', approved: '已通过', rejected: '已拒绝' }[s] || s)
-
     // 设备状态变更审批
     const loadChanges = async () => {
       changesLoading.value = true
@@ -148,7 +152,7 @@ export default {
     onMounted(load)
 
     return {
-      requests, loading, approve, reject, statusLabel,
+      requests, loading, approve, reject, statusLabel, deviceStatusLabel,
       activeTab, changeRequests, changesLoading, loadChanges, decideChange,
     }
   },
