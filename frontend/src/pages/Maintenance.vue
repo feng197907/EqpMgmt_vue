@@ -94,7 +94,7 @@
     <el-card style="margin-bottom:16px;">
       <template #header>
         <strong>提交维护记录</strong>
-        <span style="margin-left:12px;color:#999;">当前计划：{{ currentPlanId || '未选择' }}</span>
+        <span style="margin-left:12px;color:#999;">当前计划：{{ currentPlanLabel }}（编号，非记录数）</span>
       </template>
       <el-form :inline="true">
         <el-form-item label="维护内容">
@@ -123,7 +123,7 @@
       <template #header>
         <strong>维护记录</strong>
         <span v-if="currentPlanId" style="margin-left:12px;color:#999;">
-          计划 {{ currentPlanId }} 的记录
+          {{ currentPlanLabel }} · 共 {{ records.length }} 条记录
         </span>
       </template>
       <el-table :data="records" stripe empty-text="暂无维护记录">
@@ -446,6 +446,14 @@ export default {
       const item = devices.value.find((d) => d.id === deviceId.value)
       return item ? `${item.device_code} - ${item.device_name}` : '未选择'
     })
+    // 当前选中的计划：显示编号+类型，避免"15"被误读成记录条数
+    const currentPlanLabel = computed(() => {
+      if (!currentPlanId.value) return '未选择'
+      const p = plans.value.find((x) => x.id === currentPlanId.value)
+      return p
+        ? `#${p.id} ${maintTypeLabel(p.maintenance_type)}`
+        : `#${currentPlanId.value}`
+    })
 
     // 后端 calc_urgency 会返回 4 种值：success / warning / danger / info（7 天内）
     const urgencyTagType = (u) =>
@@ -549,14 +557,29 @@ export default {
         ElMessage.warning('请选择维护计划')
         return
       }
+      if (!recordForm.content || !recordForm.content.trim()) {
+        ElMessage.warning('请填写维护内容')
+        return
+      }
       savingRecord.value = true
       try {
-        await createMaintenanceRecord(deviceId.value, currentPlanId.value, { ...recordForm })
-        await loadPlanRecords(currentPlanId.value)
+        // 用接口返回的记录对象作为准据：先刷新列表，再把新记录兜底插入，
+        // 避免二次查询的时序/缓存问题导致"提交成功却看不到记录"。
+        const created = await createMaintenanceRecord(
+          deviceId.value, currentPlanId.value, { ...recordForm }
+        )
         await loadAll()
+        await loadPlanRecords(currentPlanId.value)
+        if (created && created.id && !records.value.some((r) => r.id === created.id)) {
+          records.value.unshift(created)
+        }
+        recordForm.content = ''
         ElMessage.success('维护记录已提交')
       } catch (e) {
-        ElMessage.error(e.response?.data?.detail || '提交失败')
+        const detail = e.response?.data?.detail
+        ElMessage.error(
+          typeof detail === 'string' ? detail : (detail || '提交失败，请检查是否具备提交权限')
+        )
       } finally {
         savingRecord.value = false
       }
@@ -679,7 +702,7 @@ export default {
     })
 
     return {
-      deviceLabel, plans, records, repairRecords, currentPlanId,
+      deviceLabel, plans, records, repairRecords, currentPlanId, currentPlanLabel,
       form, recordForm, repairForm,
       savingPlan, savingRecord, savingRepair,
       historyVisible, historyLoading, historyRows, historyFilters, years,
