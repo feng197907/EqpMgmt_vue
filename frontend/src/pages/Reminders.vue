@@ -146,11 +146,18 @@
             </el-tab-pane>
             <el-tab-pane label="待变更" name="changes">
               <el-table :data="reminders.device_changes" stripe size="small" empty-text="无待变更">
-                <el-table-column prop="device_id" label="设备ID" width="90" />
-                <el-table-column prop="new_status" label="目标状态" width="110">
+                <el-table-column label="设备" min-width="130">
+                  <template #default="{ row }">
+                    <div style="line-height:1.4;">{{ row.device_name || '—' }}</div>
+                    <div style="color:#909399;font-size:12px;line-height:1.4;">
+                      {{ row.device_code || ('ID ' + row.device_id) }}
+                    </div>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="new_status" label="目标状态" width="96">
                   <template #default="{ row }">{{ deviceStatusLabel(row.new_status) }}</template>
                 </el-table-column>
-                <el-table-column prop="reason" label="原因" min-width="140" show-overflow-tooltip />
+                <el-table-column prop="reason" label="原因" min-width="120" show-overflow-tooltip />
               </el-table>
             </el-tab-pane>
           </el-tabs>

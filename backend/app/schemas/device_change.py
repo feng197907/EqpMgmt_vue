@@ -17,9 +17,15 @@ class DeviceChangeCreate(BaseModel):
 
 
 class DeviceChangeOut(BaseModel):
-    """Schema for a device status-change response."""
+    """Schema for a device status-change response.
+
+    ``device_code`` / ``device_name`` are joined from the device table so the
+    approval screen can show which equipment is affected instead of a bare id.
+    """
     id: int
     device_id: int
+    device_code: Optional[str] = None
+    device_name: Optional[str] = None
     current_status: Optional[str] = None
     new_status: str
     reason: Optional[str] = None

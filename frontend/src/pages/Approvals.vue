@@ -37,8 +37,16 @@
     <!-- 设备状态变更审批 -->
     <el-card v-else>
       <el-table :data="changeRequests" stripe v-loading="changesLoading" empty-text="暂无待处理的状态变更">
-        <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="device_id" label="设备ID" width="90" />
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column label="设备" min-width="220">
+          <template #default="{ row }">
+            <div style="line-height:1.4;">{{ row.device_name || '—' }}</div>
+            <div style="color:#909399;font-size:12px;line-height:1.4;">
+              {{ row.device_code || '—' }}
+              <span v-if="row.device_id">· ID {{ row.device_id }}</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column prop="new_status" label="目标状态" width="120">
           <template #default="{ row }">{{ deviceStatusLabel(row.new_status) }}</template>
         </el-table-column>

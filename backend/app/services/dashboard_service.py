@@ -285,14 +285,20 @@ def get_reminders(db: Session, *, days: int = 30) -> Dict[str, Any]:
             "threshold": alert.threshold,
         })
 
-    # Pending device changes
-    changes = db.query(DeviceStatusRequest).filter(
-        DeviceStatusRequest.status == "pending"
-    ).all()
-    for change in changes:
+    # Pending device changes — outer join so the device name can be shown and
+    # requests pointing at deleted devices still surface.
+    changes = (
+        db.query(DeviceStatusRequest, Device)
+        .outerjoin(Device, DeviceStatusRequest.device_id == Device.id)
+        .filter(DeviceStatusRequest.status == "pending")
+        .all()
+    )
+    for change, device in changes:
         result["device_changes"].append({
             "id": change.id,
             "device_id": change.device_id,
+            "device_code": device.device_code if device else None,
+            "device_name": device.device_name if device else None,
             "new_status": change.new_status,
             "reason": change.reason,
         })

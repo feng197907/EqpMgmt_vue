@@ -10,12 +10,34 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, get_current_user, require_role
+from backend.app.models.device import Device
 from backend.app.models.user import User
 from backend.app.schemas.device_change import DeviceChangeCreate, DeviceChangeOut, DeviceChangeDecision
 from backend.app.services import device_change_service, esign_service
 from backend.app.services.esign_service import SignatureVerificationError
 
 router = APIRouter()
+
+
+def _to_out(req, device: Optional[Device] = None) -> DeviceChangeOut:
+    """Serialise a change request, attaching the device code/name for display."""
+    out = DeviceChangeOut.model_validate(req)
+    if device is not None:
+        out.device_code = device.device_code
+        out.device_name = device.device_name
+    return out
+
+
+def _to_out_list(db: Session, items) -> list[DeviceChangeOut]:
+    """Serialise a batch of change requests with one device lookup (no N+1)."""
+    device_ids = {item.device_id for item in items if item.device_id}
+    devices = {}
+    if device_ids:
+        devices = {
+            d.id: d
+            for d in db.query(Device).filter(Device.id.in_(device_ids)).all()
+        }
+    return [_to_out(item, devices.get(item.device_id)) for item in items]
 
 
 def _verify_signature(db: Session, user: User, password: str, request: Request) -> str:
@@ -40,7 +62,8 @@ def list_change_requests(
     current_user: User = Depends(get_current_user),
 ):
     """List device status-change requests."""
-    return device_change_service.list_change_requests(db, status=status, device_id=device_id)
+    items = device_change_service.list_change_requests(db, status=status, device_id=device_id)
+    return _to_out_list(db, items)
 
 
 @router.post("/", response_model=DeviceChangeOut)
@@ -51,7 +74,7 @@ def create_change_request(
 ):
     """Create a device status-change request."""
     try:
-        return device_change_service.create_change_request(
+        req = device_change_service.create_change_request(
             db,
             device_id=payload.device_id,
             new_status=payload.new_status,
@@ -60,6 +83,8 @@ def create_change_request(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    device = db.query(Device).filter(Device.id == req.device_id).first()
+    return _to_out(req, device)
 
 
 @router.post("/{request_id}/decide", response_model=DeviceChangeOut)
@@ -103,4 +128,5 @@ def decide_change_request(
         ip_address=ip,
         current_user=current_user,
     )
-    return result
+    device = db.query(Device).filter(Device.id == result.device_id).first()
+    return _to_out(result, device)
