@@ -91,14 +91,14 @@
     </el-card>
 
     <!-- 提交维护记录 -->
-    <el-card style="margin-bottom:16px;">
+    <el-card ref="recordCardRef" style="margin-bottom:16px;">
       <template #header>
         <strong>提交维护记录</strong>
         <span style="margin-left:12px;color:#999;">当前计划：{{ currentPlanLabel }}（编号，非记录数）</span>
       </template>
       <el-form :inline="true">
         <el-form-item label="维护内容">
-          <el-input v-model="recordForm.content" placeholder="维护内容" style="width: 260px;" />
+          <el-input ref="recordContentRef" v-model="recordForm.content" placeholder="维护内容" style="width: 260px;" />
         </el-form-item>
         <el-form-item label="结果">
           <el-select v-model="recordForm.result" style="width:160px;">
@@ -381,7 +381,7 @@
 </style>
 
 <script>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
@@ -540,11 +540,33 @@ export default {
       }
     }
 
+    const recordCardRef = ref(null)
+    const recordContentRef = ref(null)
+
     const fillRecordPlan = async (planId) => {
       currentPlanId.value = planId
-      recordForm.content = recordForm.content || ''
       // 切换计划时同步加载该计划下的记录，避免列表停留在上一条计划或显示为空
       await loadPlanRecords(planId)
+
+      // 滚动到「提交维护记录」表单并聚焦维护内容输入框，
+      // 让「新建记录」按钮真正起到“开始给这条计划登记记录”的作用。
+      await nextTick()
+      const cardEl = recordCardRef.value?.$el
+      if (cardEl?.scrollIntoView) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+      // Element Plus 的 el-input 实例暴露 focus()
+      recordContentRef.value?.focus?.()
+
+      // 校准类计划登记的是“维护记录”语义偏弱，单独提示更准确
+      const plan = plans.value.find((x) => x.id === planId)
+      if (plan?.maintenance_type === 'calibration') {
+        ElMessage.warning(
+          `#${planId} 是校准计划，此处登记的是维护记录；校准证书/结果请到「校准管理」页维护`,
+        )
+      } else {
+        ElMessage.info(`已选择 ${currentPlanLabel.value}，请在下方填写维护内容后提交`)
+      }
     }
 
     const loadPlanRecords = async (planId) => {
@@ -703,6 +725,7 @@ export default {
 
     return {
       deviceLabel, plans, records, repairRecords, currentPlanId, currentPlanLabel,
+      recordCardRef, recordContentRef,
       form, recordForm, repairForm,
       savingPlan, savingRecord, savingRepair,
       historyVisible, historyLoading, historyRows, historyFilters, years,
