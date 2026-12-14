@@ -364,7 +364,7 @@
     <el-dialog v-model="qrVisible" title="设备二维码" width="420px" align-center>
       <div v-loading="qrLoading" class="qr-wrap">
         <img v-if="qrDataUrl" :src="qrDataUrl" class="qr-image" alt="设备二维码" />
-        <p class="qr-tip">含设备编码、名称、型号、位置 4 项，微信扫码可直接查看文本，系统内扫码录入会自动填入这 4 项；完整台账信息请在「设备详情」页查看</p>
+        <p class="qr-tip">微信扫码打开设备信息页，免登录查看编码、名称、型号、位置等铭牌信息；系统内扫码录入会自动填入设备编码</p>
         <code class="qr-payload">{{ qrPayload }}</code>
       </div>
       <template #footer>

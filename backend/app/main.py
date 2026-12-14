@@ -257,6 +257,10 @@ app.include_router(manual_router.router, prefix="/api/v1", tags=["manual"])
 from backend.app.api import permissions as permissions_router
 app.include_router(permissions_router.router, prefix="/api/v1", tags=["permissions"])
 
+# ── Public: 设备二维码扫码展示（免登录） ───────────────────────────────────
+from backend.app.api import public as public_router
+app.include_router(public_router.router, prefix="/api/v1/public", tags=["public"])
+
 
 @app.get("/")
 def health():

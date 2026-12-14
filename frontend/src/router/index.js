@@ -6,6 +6,8 @@ import { hasPerm } from '../utils/permissions'
 const routes = [
   { path: '/', redirect: '/login' },
   { path: '/login', name: 'Login', component: Login },
+  // 设备二维码扫码展示页（免登录，微信扫码直达）
+  { path: '/device/:code', name: 'DeviceCard', component: () => import('../pages/DeviceCard.vue') },
   {
     path: '/',
     component: Layout,
@@ -138,9 +140,14 @@ export default router
 // - 权限尚未加载时不拦截（Layout 挂载后会拉取），真正的强制拦截在后端 middleware
 router.beforeEach((to, from, next) => {
   const publicPaths = ['/login']
+  // 免登录的动态路径前缀（如设备二维码展示页）
+  const publicPrefixes = ['/device/']
+  const isPublic =
+    publicPaths.includes(to.path) ||
+    publicPrefixes.some((p) => to.path.startsWith(p))
   const token = localStorage.getItem('access_token')
 
-  if (!token && !publicPaths.includes(to.path)) {
+  if (!token && !isPublic) {
     return next('/login')
   }
   if (token && to.path === '/login') {

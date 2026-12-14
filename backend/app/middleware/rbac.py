@@ -44,7 +44,13 @@ PUBLIC_PATHS: FrozenSet[str] = frozenset(
     }
 )
 
-PUBLIC_PREFIXES: FrozenSet[str] = frozenset({"/static/"})
+PUBLIC_PREFIXES: FrozenSet[str] = frozenset(
+    {
+        "/static/",
+        # 设备二维码扫码后的免登录展示接口（仅铭牌非敏感字段）
+        "/api/v1/public/",
+    }
+)
 
 # Static role fallback for paths that have no dynamic permission mapping.
 # Kept identical to the pre-RBAC version to guarantee backward compatibility.

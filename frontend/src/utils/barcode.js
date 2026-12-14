@@ -6,7 +6,8 @@
  *   2. 键值串：CODE=HPLC-001;NAME=液相色谱仪;MODEL=1260;LOC=理化室
  *      分隔符支持 ; | 换行；键名同时兼容中英文简写
  *   3. 纯值串：HPLC-001|液相色谱仪|1260|理化室（四段按固定顺序）
- *   4. 其它纯文本：整串当作设备编码
+ *   4. 设备信息页网址：https://host/device/CODE（二维码扫码，提取末尾编码）
+ *   5. 其它纯文本：整串当作设备编码
  *
  * 一维条码容量有限，建议只放设备编码（纯文本），由人工补全其余字段。
  */
@@ -47,6 +48,22 @@ function cleanValue(value) {
 export function parseDeviceBarcode(raw) {
   const text = String(raw ?? '').trim()
   if (!text) return { raw: '', matched: false, fields: {} }
+
+  // 0. 设备信息页网址（二维码内容）：/device/<编码>
+  //    提取路径末尾的编码，其余字段由人工/查库补全。
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      const url = new URL(text)
+      const m = url.pathname.match(/\/device\/([^/]+)\/?$/)
+      if (m) {
+        let code = m[1]
+        try { code = decodeURIComponent(code) } catch { /* 保留原值 */ }
+        return { raw: text, matched: true, fields: { device_code: cleanValue(code) } }
+      }
+    } catch {
+      // 非法 URL，继续按普通文本解析
+    }
+  }
 
   // 后续字符串规则使用的文本：剥掉一对花括号（兼容手写坏 JSON）
   let candidate = text

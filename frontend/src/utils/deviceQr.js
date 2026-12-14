@@ -3,29 +3,39 @@ import QRCode from 'qrcode'
 /**
  * 设备二维码内容（P2-3）。
  *
- * 只放 4 项核心字段：CODE / NAME / MODEL / LOC。
- * 这四项与「设备扫码录入」的解析规则一致，扫码可一次填满设备表单；
- * 同时内容足够短，保证微信「扫一扫」能直接显示文本（过长的纯文本
- * 二维码微信会提示「暂不支持展示二维码中的文本内容」）。
- * 完整台账信息请在系统「设备详情」页查看，不要塞进二维码。
+ * 微信已屏蔽纯文本静态二维码的展示（尤其含中文），因此二维码改为编码一个
+ * 「设备信息展示页」网址：微信扫码会打开网页，免登录展示设备铭牌信息。
+ *
+ * 网址用当前访问地址（window.location.origin）自动拼出，无需手工配置；
+ * 若前端单独部署在其它域名，可用 VITE_PUBLIC_BASE 覆盖。
+ * URL 末端带设备编码，供系统内「扫码录入」解析后自动填入编码。
  */
 
-// 键值串以 ; 分隔，值中若出现分隔符会导致后续字段解析错位
-const cleanValue = (value) => String(value ?? '').replace(/[;\n\r|]/g, ' ').trim()
-
-export function buildDeviceQrPayload(device = {}) {
-  const parts = []
-  const add = (key, value) => {
-    const text = cleanValue(value)
-    if (text) parts.push(`${key}=${text}`)
+/** 二维码指向的站点根地址：优先显式配置，否则用当前页面来源。 */
+function siteOrigin() {
+  const configured = (import.meta.env.VITE_PUBLIC_BASE || '').trim()
+  if (configured) return configured.replace(/\/+$/, '')
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin
   }
+  return ''
+}
 
-  add('CODE', device.device_code)
-  add('NAME', device.device_name)
-  add('MODEL', device.model)
-  add('LOC', device.location)
+/** 设备信息展示页网址（微信扫码打开），末端带编码供扫码录入解析。 */
+export function buildDeviceQrUrl(device = {}) {
+  const code = String(device.device_code ?? '').trim()
+  if (!code) return ''
+  const origin = siteOrigin()
+  // 指向展示页路由（history 模式，nginx/vite 均已配置 SPA 回退）
+  return `${origin}/device/${encodeURIComponent(code)}`
+}
 
-  return parts.join(';') || device.device_code || ''
+/**
+ * 兼容旧调用：返回二维码实际编码内容（现在是网址）。
+ * 保留此函数名以免破坏既有引用；扫码录入解析见 utils/barcode.js。
+ */
+export function buildDeviceQrPayload(device = {}) {
+  return buildDeviceQrUrl(device)
 }
 
 /** 生成二维码 PNG dataURL。 */
