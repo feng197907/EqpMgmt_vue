@@ -226,7 +226,7 @@
           <el-button type="primary" @click="loadStats">查询</el-button>
         </el-form-item>
       </el-form>
-      <el-row :gutter="16" style="margin-bottom:16px;">
+      <el-row :gutter="16" style="margin-top:20px;margin-bottom:16px;">
         <el-col :span="12">
           <el-card shadow="never"><div style="font-size:22px;font-weight:600;">¥{{ stats.total_cost || 0 }}</div><div style="color:#909399;">消耗总成本</div></el-card>
         </el-col>

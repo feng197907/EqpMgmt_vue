@@ -124,7 +124,7 @@
             <span v-else class="row-meta">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right" align="center">
+        <el-table-column label="操作" width="370" fixed="right" align="center">
           <template #default="{ row }">
             <div class="action-btn-group">
               <el-button size="small" type="primary" plain @click="openPreview(row)" style="padding:4px 8px;">

@@ -460,6 +460,20 @@ html, body, #app {
 .el-table th.el-table-fixed-column--left {
   background: #FAFBFC !important;
 }
+/* 表格底色是 transparent，固定列若不设不透明背景，横向滚动时
+   左侧单元格内容会透过 sticky 列，和右侧按钮叠在一起 */
+.el-table td.el-table-fixed-column--right,
+.el-table td.el-table-fixed-column--left {
+  background: #fff !important;
+}
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--right,
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--left {
+  background: #FCFCFD !important;
+}
+.el-table__body tr:hover > td.el-table-fixed-column--right,
+.el-table__body tr:hover > td.el-table-fixed-column--left {
+  background: #F9FAFB !important;
+}
 
 /* 空数据：给一个中性的占位图形，而不是干巴巴一行字 */
 .el-table__empty-block { min-height: 200px; }
