@@ -2,15 +2,54 @@ import QRCode from 'qrcode'
 
 /**
  * 设备二维码内容（P2-3）。
- * 与「设备扫码录入」的解析规则保持一致：`CODE=…;NAME=…;MODEL=…;LOC=…`，
- * 用扫码枪或摄像头扫码后可以一次填满设备表单。
+ *
+ * 共 11 项，顺序与设备详情页「设备详情」页签一致：
+ *   CODE / NAME / STATUS / MODEL / LOC / ID / SERIAL / MFR / SUPPLIER /
+ *   COMMISSION / WARRANTY
+ * 前四项与「设备扫码录入」的解析规则一致，扫码仍可一次填满设备表单；
+ * 其余七项仅供扫码后人工查看，解析器会忽略未知键。
  */
+
+const STATUS_LABELS = {
+  active: '运行中',
+  maintenance: '维护中',
+  inactive: '停用',
+  retired: '报废',
+  debug: '调试',
+  standby: '待机',
+  repair: '维修',
+}
+
+// 键值串以 ; 分隔，值中若出现分隔符会导致后续字段解析错位
+const cleanValue = (value) => String(value ?? '').replace(/[;\n\r|]/g, ' ').trim()
+
+const formatDate = (value) => {
+  if (!value) return ''
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10)
+  }
+  return String(value).trim().slice(0, 10)
+}
+
 export function buildDeviceQrPayload(device = {}) {
   const parts = []
-  if (device.device_code) parts.push(`CODE=${device.device_code}`)
-  if (device.device_name) parts.push(`NAME=${device.device_name}`)
-  if (device.model) parts.push(`MODEL=${device.model}`)
-  if (device.location) parts.push(`LOC=${device.location}`)
+  const add = (key, value) => {
+    const text = cleanValue(value)
+    if (text) parts.push(`${key}=${text}`)
+  }
+
+  add('CODE', device.device_code)
+  add('NAME', device.device_name)
+  add('STATUS', STATUS_LABELS[device.status] || device.status)
+  add('MODEL', device.model)
+  add('LOC', device.location)
+  add('ID', device.id)
+  add('SERIAL', device.serial_no)
+  add('MFR', device.manufacturer)
+  add('SUPPLIER', device.supplier)
+  add('COMMISSION', formatDate(device.commission_date))
+  add('WARRANTY', formatDate(device.warranty_until))
+
   return parts.join(';') || device.device_code || ''
 }
 

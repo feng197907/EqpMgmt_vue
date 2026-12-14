@@ -364,7 +364,7 @@
     <el-dialog v-model="qrVisible" title="设备二维码" width="420px" align-center>
       <div v-loading="qrLoading" class="qr-wrap">
         <img v-if="qrDataUrl" :src="qrDataUrl" class="qr-image" alt="设备二维码" />
-        <p class="qr-tip">扫码后可自动填入设备编码、名称、型号与位置，适合现场贴标与巡检</p>
+        <p class="qr-tip">含设备编码、名称、状态、型号、位置、设备ID、出厂序列号、制造商、供应商、投运日期、保修到期共 11 项；扫码录入仍自动填入编码、名称、型号、位置</p>
         <code class="qr-payload">{{ qrPayload }}</code>
       </div>
       <template #footer>
