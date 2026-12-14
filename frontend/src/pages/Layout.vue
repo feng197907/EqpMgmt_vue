@@ -293,7 +293,9 @@ export default {
       if (!e.matches) mobileOpen.value = false
     }
 
-    const sidebarWidth = computed(() => collapsed.value ? '64px' : '240px')
+    // 折叠宽度与 theme.css 的 --sidebar-collapsed 保持一致（56px：
+    // 24px 图标 + 8px 内边距 × 2 左右，视觉上比 Element 默认的 64px 更紧凑）
+    const sidebarWidth = computed(() => collapsed.value ? '56px' : '240px')
 
     const isAdmin = computed(() => user.value?.role === 'admin')
     // 电子签名菜单：与后端 require_role 保持一致
@@ -587,9 +589,65 @@ export default {
   margin-right: 10px !important;
 }
 
-:deep(.el-menu--collapse .sidebar-menu .el-menu-item) {
+/* 折叠态：侧栏 56px，图标必须落在正中。
+   注意 el-menu--collapse 与 sidebar-menu 是同一个元素，选择器不能再嵌套一层，
+   否则规则永远不生效；同时要压掉基础样式里的 padding 与图标 margin-right，
+   否则图标会被挤偏。 */
+.sidebar.is-collapsed :deep(.sidebar-menu.el-menu--collapse) {
+  width: 100% !important;
+  padding: 0 8px;
+}
+
+.sidebar.is-collapsed :deep(.sidebar-menu .el-menu-item) {
+  padding: 0 !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  justify-content: center;
+}
+
+/* 折叠时 Element Plus 会把图标包进绝对定位的 .el-menu-tooltip__trigger，
+   它还带着 0 20px 的内边距，是图标偏左的另一个原因 */
+.sidebar.is-collapsed :deep(.el-menu-tooltip__trigger) {
   padding: 0 !important;
   justify-content: center;
+}
+
+.sidebar.is-collapsed :deep(.sidebar-menu .el-menu-item .el-icon) {
+  width: 24px;
+  margin-right: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 选中亮条贴到侧栏左边缘（菜单有 8px 内边距，故 -8px） */
+.sidebar.is-collapsed :deep(.sidebar-menu .el-menu-item.is-active::before) {
+  left: -8px;
+  width: 2px;
+  height: 16px;
+}
+
+/* 折叠态隐藏导航滚动条：8px 滚动条会吃掉 56px 里的宽度，图标随即偏左；
+   鼠标滚轮与触控板仍可正常滚动 */
+.sidebar.is-collapsed .sidebar-nav {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sidebar.is-collapsed .sidebar-nav::-webkit-scrollbar {
+  width: 0;
+}
+
+/* 展开态：深色侧栏上的默认浅灰滚动条过于抢眼，压暗以贴合背景 */
+.sidebar-nav::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar-nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border: none;
+  border-radius: 99px;
+}
+.sidebar-nav::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 /* 菜单徽章
