@@ -40,6 +40,7 @@
 
       <!-- 导航菜单 -->
       <div class="sidebar-nav">
+        <div class="nav-section-label" v-if="!collapsed || isMobile">主要功能</div>
         <el-menu
           :default-active="activeMenu"
           class="sidebar-menu"
