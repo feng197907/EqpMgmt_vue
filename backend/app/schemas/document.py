@@ -41,6 +41,12 @@ class DocumentReviewRequest(BaseModel):
     remark: Optional[str] = None
 
 
+class DocumentCalibrationDueUpdate(BaseModel):
+    """延期文档的校准到期日；新日期必须晚于当前到期日。"""
+    calibration_due_date: date
+    reason: str
+
+
 class DocumentVersionOut(BaseModel):
     """An immutable version snapshot of a document."""
     id: int

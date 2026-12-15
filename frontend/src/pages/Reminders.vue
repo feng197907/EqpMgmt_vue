@@ -177,8 +177,56 @@
         <el-button v-if="detail.deviceId" @click="goTo(`/devices/${detail.deviceId}`)">
           查看设备详情
         </el-button>
+        <el-button v-if="detail.canPostpone" type="warning" @click="openPostponeDialog">
+          延期校准到期日
+        </el-button>
         <el-button v-if="detail.link" type="primary" @click="goTo(detail.link)">
           {{ detail.link.label }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 文档型校准提醒：延期校准到期日 -->
+    <el-dialog v-model="postponeVisible" title="延期校准到期日" width="480px" destroy-on-close>
+      <el-alert
+        type="info"
+        :closable="false"
+        title="延期后会写入审计日志，原到期日、新到期日和延期原因都会保留。"
+        show-icon
+        style="margin-bottom:16px;"
+      />
+      <div class="postpone-summary">
+        <div>设备：{{ postponeState.deviceLabel || '—' }}</div>
+        <div>文档：{{ postponeState.docName || '—' }}</div>
+        <div>原到期日：{{ postponeState.currentDueDate || '—' }}</div>
+      </div>
+      <el-form :model="postponeForm" label-width="100px">
+        <el-form-item label="新到期日" required>
+          <el-date-picker
+            v-model="postponeForm.new_due_date"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="请选择新的校准到期日"
+            :clearable="false"
+            :disabled-date="disablePostponeDate"
+            style="width:100%;"
+          />
+        </el-form-item>
+        <el-form-item label="延期原因" required>
+          <el-input
+            v-model="postponeForm.reason"
+            type="textarea"
+            :rows="3"
+            maxlength="200"
+            show-word-limit
+            placeholder="请说明延期原因，例如：等待外校机构排期"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="postponeVisible = false">取消</el-button>
+        <el-button type="primary" :loading="postponeSaving" @click="submitPostpone">
+          确认延期
         </el-button>
       </template>
     </el-dialog>
@@ -190,7 +238,9 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import api from '../api/auth'
+import { postponeDocumentCalibrationDue } from '../api/documents'
 import {
   deviceStatusLabel,
   maintenanceTypeLabel as maintTypeLabel,
@@ -229,7 +279,17 @@ export default {
 
     const router = useRouter()
     const detailVisible = ref(false)
-    const detail = reactive({ title: '', items: [], deviceId: null, link: null })
+    const detail = reactive({
+      title: '', items: [], deviceId: null, link: null,
+      canPostpone: false, postponeDocId: null,
+    })
+
+    const postponeVisible = ref(false)
+    const postponeSaving = ref(false)
+    const postponeForm = reactive({ new_due_date: '', reason: '' })
+    const postponeState = reactive({
+      docId: null, docName: '', currentDueDate: '', deviceLabel: '',
+    })
 
     const addItem = (items, label, value) => {
       if (value !== null && value !== undefined && value !== '') items.push({ label, value })
@@ -246,10 +306,71 @@ export default {
       calibration_profile: '校准档案',
     }[source] || '—')
 
+    const formatLocalDate = (value) => {
+      const pad = (n) => String(n).padStart(2, '0')
+      return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
+    }
+    const defaultPostponeDate = () => {
+      const value = new Date()
+      value.setDate(value.getDate() + 30)
+      return formatLocalDate(value)
+    }
+    const disablePostponeDate = (date) => {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      if (date < today) return true
+      if (!postponeState.currentDueDate) return false
+      const current = new Date(`${postponeState.currentDueDate}T00:00:00`)
+      return date <= current
+    }
+
+    const openPostponeDialog = () => {
+      if (!detail.canPostpone || !detail.postponeDocId) return
+      Object.assign(postponeState, {
+        docId: detail.postponeDocId,
+        docName: detail.items.find((i) => i.label === '来源名称')?.value || '',
+        currentDueDate: detail.items.find((i) => i.label === '到期日')?.value || '',
+        deviceLabel: detail.items.find((i) => i.label === '设备编码')?.value || '',
+      })
+      postponeForm.new_due_date = defaultPostponeDate()
+      postponeForm.reason = ''
+      detailVisible.value = false
+      postponeVisible.value = true
+    }
+
+    const submitPostpone = async () => {
+      if (!postponeForm.new_due_date) {
+        ElMessage.warning('请选择新的校准到期日')
+        return
+      }
+      if (!postponeForm.reason.trim()) {
+        ElMessage.warning('请填写延期原因')
+        return
+      }
+      postponeSaving.value = true
+      try {
+        await postponeDocumentCalibrationDue(postponeState.docId, {
+          calibration_due_date: postponeForm.new_due_date,
+          reason: postponeForm.reason.trim(),
+        })
+        ElMessage.success(`已延期至 ${postponeForm.new_due_date}`)
+        postponeVisible.value = false
+        await load()
+      } catch (e) {
+        const raw = e?.response?.data?.detail
+        const msg = typeof raw === 'object' ? raw?.message || raw?.detail : raw
+        ElMessage.error(msg || '延期失败，请重试')
+      } finally {
+        postponeSaving.value = false
+      }
+    }
+
     const openDetail = (row, category) => {
       const items = []
       let title = '提醒详情'
       let link = null
+      let canPostpone = false
+      let postponeDocId = null
       const deviceId = row.device_id || null
 
       if (category === 'calibration') {
@@ -266,6 +387,8 @@ export default {
         } else if (row.source === 'calibration_profile') {
           link = { label: '定位该校准档案', path: '/calibration', query: { device: deviceId } }
         } else {
+          canPostpone = true
+          postponeDocId = row.id
           link = { label: '查看该文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
         }
       } else if (category === 'maintenance') {
@@ -320,7 +443,7 @@ export default {
         link = { label: '前往审批任务', path: '/approvals' }
       }
 
-      Object.assign(detail, { title, items, deviceId, link })
+      Object.assign(detail, { title, items, deviceId, link, canPostpone, postponeDocId })
       detailVisible.value = true
     }
 
@@ -339,6 +462,8 @@ export default {
       loading, todoTab, reminders, summary, load, severityType, maintTypeLabel,
       deviceStatusLabel, spareAlertTypeLabel,
       detailVisible, detail, openDetail, goTo,
+      postponeVisible, postponeSaving, postponeForm, postponeState,
+      disablePostponeDate, openPostponeDialog, submitPostpone,
     }
   },
 }
@@ -382,6 +507,19 @@ export default {
   color: var(--text-muted);
   line-height: 1.4;
   white-space: nowrap;
+}
+
+.postpone-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 @media (max-width: 1280px) {

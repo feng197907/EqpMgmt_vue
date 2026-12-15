@@ -14,9 +14,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, 
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from sqlalchemy.orm import Session
 
-from backend.app.api.deps import get_db, require_admin, get_current_user
+from backend.app.api.deps import get_db, require_admin, get_current_user, require_permission
 from backend.app.models.user import User
 from backend.app.schemas.document import (
+    DocumentCalibrationDueUpdate,
     DocumentCreate,
     DocumentOut,
     DocumentReviewRequest,
@@ -121,6 +122,26 @@ def review_document(
             doc_id,
             cycle_days=payload.cycle_days,
             remark=payload.remark,
+            current_user=current_user,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.patch("/{doc_id:int}/calibration-due-date", response_model=DocumentOut)
+def postpone_calibration_due_date(
+    doc_id: int,
+    payload: DocumentCalibrationDueUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = require_permission("doc_upload"),
+):
+    """延期文档的校准到期日（需上传文档权限），并记录延期原因。"""
+    try:
+        return document_service.postpone_calibration_due_date(
+            db,
+            doc_id,
+            new_due_date=payload.calibration_due_date,
+            reason=payload.reason,
             current_user=current_user,
         )
     except ValueError as exc:

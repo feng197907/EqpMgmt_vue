@@ -130,6 +130,12 @@ export async function reviewDocument(docId, payload) {
   return res.data
 }
 
+/** 延期文档的校准到期日；新日期必须晚于当前到期日。 */
+export async function postponeDocumentCalibrationDue(docId, payload) {
+  const res = await api.patch(`/api/v1/documents/${docId}/calibration-due-date`, payload)
+  return res.data
+}
+
 /** 导出文档清单（XLSX，P2-6）：带表头样式与筛选，文件名由后端给出。 */
 export async function exportDocuments(params = {}) {
   const res = await api.get('/api/v1/documents/export', {

@@ -409,6 +409,60 @@ def review_document(
     return doc
 
 
+def postpone_calibration_due_date(
+    db: Session,
+    doc_id: int,
+    *,
+    new_due_date: date,
+    reason: str,
+    current_user: User,
+) -> Document:
+    """延期文档的校准到期日，并写入审计日志。
+
+    只允许延期到比当前到期日更晚、且不早于今天的日期，避免把已逾期
+    记录改成过去日期或把到期日提前。
+    """
+    doc = get_document(db, doc_id)
+    old_due = doc.calibration_due_date
+    if old_due is None:
+        raise ValueError("该文档未设置校准到期日，无法延期")
+
+    if isinstance(old_due, str):
+        try:
+            old_due = date.fromisoformat(old_due)
+        except ValueError:
+            raise ValueError("该文档的原校准到期日格式无效，无法延期")
+
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise ValueError("请填写延期原因")
+
+    if new_due_date <= old_due:
+        raise ValueError("新到期日必须晚于当前到期日")
+    today = date.today()
+    if new_due_date < today:
+        raise ValueError("新到期日不能早于今天")
+
+    before = old_due.isoformat()
+    after = new_due_date.isoformat()
+    doc.calibration_due_date = new_due_date
+
+    log_action(
+        db,
+        current_user.username,
+        "postpone_calibration_due",
+        "document",
+        doc.id,
+        f"校准到期日 {before} → {after}：{clean_reason}",
+        before_value=before,
+        after_value=after,
+        reason=clean_reason,
+    )
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
 def list_documents_due_review(db: Session, *, days: int = 30) -> List[Document]:
     """返回即将到期或已逾期的待复审文档（默认未来 30 天）。"""
     deadline = date.today() + timedelta(days=days)
