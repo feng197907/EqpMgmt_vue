@@ -55,12 +55,12 @@
     </el-card>
 
     <!-- 维护计划列表 -->
-    <el-card style="margin-bottom:16px;">
+    <el-card ref="plansCardRef" style="margin-bottom:16px;">
       <template #header>
         <strong>维护计划</strong>
         <el-button size="small" @click="loadAll">刷新</el-button>
       </template>
-      <el-table :data="plans" stripe empty-text="暂无维护计划">
+      <el-table :data="plans" stripe empty-text="暂无维护计划" :row-class-name="planRowClass">
         <el-table-column prop="id" label="ID" width="64" />
         <el-table-column prop="maintenance_type" label="类型" min-width="140">
           <template #default="{ row }">{{ maintTypeLabel(row.maintenance_type) }}</template>
@@ -339,6 +339,14 @@
   margin-left: 0;
 }
 
+/* 从提醒中心跳转时高亮命中的维护计划 */
+:deep(.focused-plan-row > td.el-table__cell) {
+  background: #ecf5ff !important;
+}
+:deep(.focused-plan-row:hover > td.el-table__cell) {
+  background: #d9ecff !important;
+}
+
 /* 可靠性指标（MTBF / MTTR） */
 .reliability-head {
   display: flex;
@@ -381,7 +389,7 @@
 </style>
 
 <script>
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
@@ -420,6 +428,8 @@ export default {
     const records = ref([])
     const repairRecords = ref([])
     const currentPlanId = ref(null)
+    const focusedPlanId = ref(null)
+    const plansCardRef = ref(null)
     const savingPlan = ref(false)
     const savingRecord = ref(false)
     const savingRepair = ref(false)
@@ -456,6 +466,9 @@ export default {
     })
 
     // 后端 calc_urgency 会返回 4 种值：success / warning / danger / info（7 天内）
+    // 从提醒中心跳转时高亮命中的计划行
+    const planRowClass = ({ row }) => (focusedPlanId.value === row.id ? 'focused-plan-row' : '')
+
     const urgencyTagType = (u) =>
       ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
     // 后端返回 ISO 时间（2025-12-04T15:30:00），列表只显示到分钟
@@ -469,16 +482,45 @@ export default {
       devices.value = await listDevices()
     }
 
+    // 从提醒中心带 plan=<id> 跳转时，定位并选中该计划
+    const applyPlanFocus = async () => {
+      const planParam = route.query.plan
+      const wantedId = planParam != null && planParam !== '' ? Number(planParam) : null
+      const target = wantedId != null && Number.isFinite(wantedId)
+        ? plans.value.find((p) => p.id === wantedId)
+        : null
+      if (target) {
+        focusedPlanId.value = target.id
+        currentPlanId.value = target.id
+        records.value = await listMaintenanceRecords(deviceId.value, target.id)
+        await nextTick()
+        const cardEl = plansCardRef.value?.$el
+        if (cardEl?.scrollIntoView) {
+          cardEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+        ElMessage.info(`已定位到提醒对应的「${maintTypeLabel(target.maintenance_type)}」计划 #${target.id}`)
+        return true
+      }
+      if (wantedId != null) {
+        ElMessage.warning(`该计划（ID ${planParam}）不存在或已被停用，当前展示设备的其他计划`)
+      }
+      focusedPlanId.value = null
+      return false
+    }
+
     const loadAll = async () => {
       if (!deviceId.value) return
       plans.value = await listMaintenancePlans(deviceId.value)
       repairRecords.value = await listRepairRecords(deviceId.value)
-      // 默认展示第一条计划的维护记录，避免进入页面时记录区为空
-      if (!currentPlanId.value && plans.value.length) {
-        currentPlanId.value = plans.value[0].id
-      }
-      if (currentPlanId.value) {
-        records.value = await listMaintenanceRecords(deviceId.value, currentPlanId.value)
+      // 提醒中心跳转：优先定位 query.plan 指定的计划；否则默认第一条
+      const focused = await applyPlanFocus()
+      if (!focused) {
+        if (!currentPlanId.value || !plans.value.some((p) => p.id === currentPlanId.value)) {
+          currentPlanId.value = plans.value.length ? plans.value[0].id : null
+        }
+        if (currentPlanId.value) {
+          records.value = await listMaintenanceRecords(deviceId.value, currentPlanId.value)
+        }
       }
     }
 
@@ -713,6 +755,15 @@ export default {
       }
     }
 
+    // 设备或提醒指定的计划变化时，重新加载并定位（同一组件内跳转不会重新 mount）
+    watch(
+      () => [route.params.deviceId, route.query.plan],
+      async () => {
+        focusedPlanId.value = null
+        await loadAll()
+      },
+    )
+
     onMounted(async () => {
       // 设置默认日期为明天
       const tomorrow = new Date()
@@ -725,6 +776,7 @@ export default {
 
     return {
       deviceLabel, plans, records, repairRecords, currentPlanId, currentPlanLabel,
+      focusedPlanId, plansCardRef, planRowClass,
       recordCardRef, recordContentRef,
       form, recordForm, repairForm,
       savingPlan, savingRecord, savingRepair,

@@ -237,7 +237,8 @@
 </template>
 
 <script>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Upload, Check, Search, Refresh, Document, Download } from '@element-plus/icons-vue'
 import DocPreviewDialog from '../components/DocPreviewDialog.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -257,6 +258,7 @@ export default {
   name: 'DocumentsPage',
   components: { Upload, Check, Search, Refresh, Document, Download, DocPreviewDialog },
   setup() {
+    const route = useRoute()
     const docs = ref([])
     const devices = ref([])
     const loading = ref(false)
@@ -278,7 +280,7 @@ export default {
         exporting.value = false
       }
     }
-    const filters = ref({ q: '', type: '', device_id: '' })
+    const filters = ref({ q: String(route.query.q || ''), type: '', device_id: '' })
     // 分页（P2-1）
     const page = ref(1)
     const pageSize = ref(20)
@@ -469,10 +471,41 @@ export default {
       load()
     }
     const filteredDocs = docs  // 列表即当前筛选结果
-    onMounted(() => {
-      load()
+
+    // 从提醒中心带 doc=<id>&q=<名称> 跳转时，定位并打开该文档预览
+    const applyDocFocus = async () => {
+      const docParam = route.query.doc
+      if (docParam == null || docParam === '') return
+      const wantedId = Number(docParam)
+      if (!Number.isFinite(wantedId)) return
+      // 同步名称筛选：组件复用时（连续点击不同文档提醒）不会重新 mount
+      if (route.query.q != null) filters.value.q = String(route.query.q)
+      // 名称筛选生效后再按 ID 命中；若列表仍没有（分页靠后），重新查询一次
+      let target = docs.value.find((d) => d.id === wantedId)
+      if (!target && filters.value.q) {
+        page.value = 1
+        await load()
+        target = docs.value.find((d) => d.id === wantedId)
+      }
+      if (target) {
+        openPreview(target)
+      } else {
+        ElMessage.warning('未找到该文档，可能已被删除或不在当前可访问范围')
+      }
+    }
+
+    onMounted(async () => {
+      await load()
       loadDevices()
+      await applyDocFocus()
     })
+
+    watch(
+      () => route.query.doc,
+      async () => {
+        await applyDocFocus()
+      },
+    )
 
     return {
       docs, devices, loading, zipLoading, exporting, exportExcel, filters, Search, filteredDocs,

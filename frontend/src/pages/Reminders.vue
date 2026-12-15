@@ -177,7 +177,7 @@
         <el-button v-if="detail.deviceId" @click="goTo(`/devices/${detail.deviceId}`)">
           查看设备详情
         </el-button>
-        <el-button v-if="detail.link" type="primary" @click="goTo(detail.link.path)">
+        <el-button v-if="detail.link" type="primary" @click="goTo(detail.link)">
           {{ detail.link.label }}
         </el-button>
       </template>
@@ -262,11 +262,11 @@ export default {
         addItem(items, '剩余时间', daysText(row.days_left))
         addItem(items, '状态', row.label)
         if (row.source === 'maintenance_plan') {
-          link = { label: '前往维护管理', path: `/maintenance/${deviceId}` }
+          link = { label: '定位该校准计划', path: `/maintenance/${deviceId}`, query: { plan: row.id } }
         } else if (row.source === 'calibration_profile') {
-          link = { label: '前往计量校准', path: '/calibration' }
+          link = { label: '定位该校准档案', path: '/calibration', query: { device: deviceId } }
         } else {
-          link = { label: '前往文档管理', path: '/documents' }
+          link = { label: '查看该文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
         }
       } else if (category === 'maintenance') {
         title = '维护到期提醒详情'
@@ -276,7 +276,7 @@ export default {
         addItem(items, '到期日', row.due_date)
         addItem(items, '剩余时间', daysText(row.days_left))
         addItem(items, '状态', row.label)
-        link = { label: '前往维护管理', path: `/maintenance/${deviceId}` }
+        link = { label: '定位该维护计划', path: `/maintenance/${deviceId}`, query: { plan: row.id } }
       } else if (category === 'reviews') {
         title = '文档待复审详情'
         addItem(items, '设备编码', row.device_code)
@@ -286,7 +286,7 @@ export default {
         addItem(items, '复审日期', row.due_date)
         addItem(items, '剩余时间', daysText(row.days_left))
         addItem(items, '状态', row.label)
-        link = { label: '前往文档管理', path: '/documents' }
+        link = { label: '查看该文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
       } else if (category === 'approvals') {
         title = '待审批详情'
         addItem(items, '审批ID', row.id)
@@ -324,9 +324,14 @@ export default {
       detailVisible.value = true
     }
 
-    const goTo = (path) => {
+    const goTo = (link) => {
       detailVisible.value = false
-      router.push(path)
+      if (!link) return
+      if (typeof link === 'string') {
+        router.push(link)
+        return
+      }
+      router.push({ path: link.path, query: link.query || {} })
     }
 
     onMounted(load)

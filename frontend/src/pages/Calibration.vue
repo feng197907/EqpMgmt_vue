@@ -323,7 +323,7 @@
 </template>
 
 <script>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -610,7 +610,33 @@ export default {
       withoutVisible.value = true
     }
 
-    onMounted(load)
+    // 从提醒中心带 device=<id> 跳转时，定位并打开该设备的校准档案
+    const applyDeviceFocus = async () => {
+      const deviceParam = route.query.device
+      if (deviceParam == null || deviceParam === '') return
+      const wantedId = Number(deviceParam)
+      if (!Number.isFinite(wantedId)) return
+      const target = rows.value.find((r) => r.device_id === wantedId)
+      if (target) {
+        await openProfile(target)
+        ElMessage.info(`已打开「${target.device_code}」的校准档案`)
+      } else {
+        ElMessage.warning('未找到该设备的校准档案，可能尚未建档')
+      }
+    }
+
+    onMounted(async () => {
+      await load()
+      await applyDeviceFocus()
+    })
+
+    // 同一组件内由其他提醒再次跳转过来时重新定位
+    watch(
+      () => route.query.device,
+      async () => {
+        await applyDeviceFocus()
+      },
+    )
 
     return {
       rows, displayRows, withoutProfile, loading, keyword, onlyDue, overdueOnly,
