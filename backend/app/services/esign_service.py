@@ -27,6 +27,15 @@ class SignatureVerificationError(Exception):
         self.locked = locked
 
 
+# 仅内置 admin 账号在审批时免二次密码；其他账号仍按 21 CFR Part 11 校验。
+SIGNATURE_PASSWORD_EXEMPT_USERNAMES = frozenset({"admin"})
+
+
+def is_signature_password_exempt(user: User) -> bool:
+    """Return True when this account may approve without re-entering a password."""
+    return (getattr(user, "username", "") or "") in SIGNATURE_PASSWORD_EXEMPT_USERNAMES
+
+
 def get_lockout_status(db: Session, username: str) -> dict:
     """Return lockout status for a username.
 

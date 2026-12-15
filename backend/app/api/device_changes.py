@@ -1,7 +1,8 @@
 """Device status-change routes — create, list, approve/reject change requests.
 
 Creation is allowed for equipment engineers and admins; approval/rejection
-requires admin or QA manager role.
+requires admin or QA manager role.  The built-in ``admin`` account is exempt
+from signature-password re-verification; other accounts are unchanged.
 """
 
 from typing import Optional
@@ -41,7 +42,13 @@ def _to_out_list(db: Session, items) -> list[DeviceChangeOut]:
 
 
 def _verify_signature(db: Session, user: User, password: str, request: Request) -> str:
-    """Re-verify approver password before the decision takes effect (21 CFR Part 11)."""
+    """Re-verify approver password before the decision takes effect (21 CFR Part 11).
+
+    The built-in ``admin`` account skips password re-verification by design.
+    A signature record is still created for the decision.
+    """
+    if esign_service.is_signature_password_exempt(user):
+        return request.client.host if request.client else None
     try:
         esign_service.verify_signature_password(db, user.username, password)
     except SignatureVerificationError as exc:

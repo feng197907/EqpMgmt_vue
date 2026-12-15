@@ -64,7 +64,7 @@
 </template>
 
 <script>
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api/auth'
 import { listDeviceChanges, decideDeviceChange } from '../api/device_changes'
@@ -80,6 +80,10 @@ export default {
     const activeTab = ref('documents')
     const changeRequests = ref([])
     const changesLoading = ref(false)
+    const currentUsername = ref('')
+
+    // 仅内置 admin 账号审批时跳过密码输入；其他账号保持原电子签名流程
+    const isSignaturePasswordExempt = computed(() => currentUsername.value === 'admin')
 
     const load = async () => {
       loading.value = true
@@ -93,10 +97,21 @@ export default {
       }
     }
 
-    // 电子签名确认：审批必须通过密码二次验证（21 CFR Part 11）
+    // 提交审批决定；admin 传空密码，后端按内置账号白名单放行并仍记录签名
+    const submitApproval = async (id, action, password) => {
+      await api.post(`/api/v1/approvals/${id}/${action}`, { password, comment: '' })
+      ElMessage.success(action === 'approve' ? '审批已通过（已签名）' : '已拒绝（已签名）')
+      await load()
+    }
+
+    // 电子签名确认：admin 免输密码，其他账号必须通过密码二次验证（21 CFR Part 11）
     const signConfirm = async (id, action) => {
       const isApprove = action === 'approve'
       try {
+        if (isSignaturePasswordExempt.value) {
+          await submitApproval(id, action, '')
+          return
+        }
         const { value: password } = await ElMessageBox.prompt(
           '请输入您的登录密码以完成电子签名确认（连续 3 次错误将锁定 5 分钟）：',
           isApprove ? '电子签名 · 审批通过' : '电子签名 · 审批拒绝',
@@ -109,9 +124,7 @@ export default {
             type: isApprove ? 'success' : 'warning',
           },
         )
-        await api.post(`/api/v1/approvals/${id}/${action}`, { password, comment: '' })
-        ElMessage.success(isApprove ? '审批已通过（已签名）' : '已拒绝（已签名）')
-        await load()
+        await submitApproval(id, action, password)
       } catch (e) {
         if (e !== 'cancel' && e !== 'close') {
           const detail = e?.response?.data?.detail
@@ -137,17 +150,26 @@ export default {
       }
     }
 
+    // 提交状态变更决定；admin 同样免输密码，后端仍记录签名
+    const submitChangeDecision = async (row, action, password) => {
+      await decideDeviceChange(row.id, { action, comment: '', password })
+      ElMessage.success(action === 'approve' ? '已批准' : '已驳回')
+      await loadChanges()
+    }
+
     const decideChange = async (row, action) => {
       const isApprove = action === 'approve'
       try {
+        if (isSignaturePasswordExempt.value) {
+          await submitChangeDecision(row, action, '')
+          return
+        }
         const { value: password } = await ElMessageBox.prompt(
           '请输入登录密码以完成电子签名确认：',
           isApprove ? '签名 · 批准变更' : '签名 · 驳回变更',
           { confirmButtonText: '签名并确认', cancelButtonText: '取消', inputType: 'password', inputPattern: /\S+/ },
         )
-        await decideDeviceChange(row.id, { action, comment: '', password })
-        ElMessage.success(isApprove ? '已批准' : '已驳回')
-        await loadChanges()
+        await submitChangeDecision(row, action, password)
       } catch (e) {
         if (e !== 'cancel' && e !== 'close') {
           const detail = e?.response?.data?.detail
@@ -156,12 +178,25 @@ export default {
       }
     }
 
+    const loadCurrentUser = async () => {
+      try {
+        const res = await api.get('/api/v1/auth/me')
+        currentUsername.value = res.data?.username || ''
+      } catch (e) {
+        currentUsername.value = ''
+      }
+    }
+
     watch(activeTab, (tab) => { if (tab === 'changes') loadChanges() })
-    onMounted(load)
+    onMounted(() => {
+      load()
+      loadCurrentUser()
+    })
 
     return {
       requests, loading, approve, reject, statusLabel, deviceStatusLabel,
       activeTab, changeRequests, changesLoading, loadChanges, decideChange,
+      currentUsername, isSignaturePasswordExempt,
     }
   },
 }

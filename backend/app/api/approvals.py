@@ -2,7 +2,9 @@
 
 All business logic is delegated to :mod:`backend.app.services.approval_service`.
 An approval decision takes effect only **after** the approver's password is
-re-verified as an electronic signature (21 CFR Part 11).
+re-verified as an electronic signature (21 CFR Part 11).  The built-in ``admin``
+account is explicitly exempt from this second factor; every other account is
+unchanged.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -21,7 +23,13 @@ APPROVER_ROLES = ("admin", "qa_manager", "validation_engineer", "production_supe
 
 
 def _verify_signature(db: Session, user: User, password: str, request: Request) -> str:
-    """Re-verify approver password; return client IP for the audit trail."""
+    """Re-verify approver password; return client IP for the audit trail.
+
+    The built-in ``admin`` account skips password re-verification by design.
+    A signature record is still created for the decision.
+    """
+    if esign_service.is_signature_password_exempt(user):
+        return request.client.host if request.client else None
     try:
         esign_service.verify_signature_password(db, user.username, password)
     except SignatureVerificationError as exc:
