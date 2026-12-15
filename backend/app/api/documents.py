@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from backend.app.api.deps import get_db, require_admin, get_current_user, require_permission
 from backend.app.models.user import User
 from backend.app.schemas.document import (
-    DocumentCalibrationDueUpdate,
+    DocumentCompleteCalibration,
     DocumentCreate,
     DocumentOut,
     DocumentReviewRequest,
@@ -128,20 +128,21 @@ def review_document(
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@router.patch("/{doc_id:int}/calibration-due-date", response_model=DocumentOut)
-def postpone_calibration_due_date(
+@router.patch("/{doc_id:int}/complete-calibration", response_model=DocumentOut)
+def complete_calibration(
     doc_id: int,
-    payload: DocumentCalibrationDueUpdate,
+    payload: DocumentCompleteCalibration,
     db: Session = Depends(get_db),
     current_user: User = require_permission("doc_upload"),
 ):
-    """延期文档的校准到期日（需上传文档权限），并记录延期原因。"""
+    """登记完成校准（需上传文档权限）：按校准日期 + 周期滚动下次到期日。"""
     try:
-        return document_service.postpone_calibration_due_date(
+        return document_service.complete_calibration(
             db,
             doc_id,
-            new_due_date=payload.calibration_due_date,
-            reason=payload.reason,
+            calibrated_date=payload.calibrated_date,
+            cycle_days=payload.cycle_days,
+            remark=payload.remark,
             current_user=current_user,
         )
     except ValueError as exc:

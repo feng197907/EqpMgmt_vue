@@ -130,9 +130,9 @@ export async function reviewDocument(docId, payload) {
   return res.data
 }
 
-/** 延期文档的校准到期日；新日期必须晚于当前到期日。 */
-export async function postponeDocumentCalibrationDue(docId, payload) {
-  const res = await api.patch(`/api/v1/documents/${docId}/calibration-due-date`, payload)
+/** 登记完成校准：按校准日期 + 周期自动算出下次到期日。 */
+export async function completeDocumentCalibration(docId, payload) {
+  const res = await api.patch(`/api/v1/documents/${docId}/complete-calibration`, payload)
   return res.data
 }
 

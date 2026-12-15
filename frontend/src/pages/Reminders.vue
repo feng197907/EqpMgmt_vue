@@ -177,8 +177,8 @@
         <el-button v-if="detail.deviceId" @click="goTo(`/devices/${detail.deviceId}`)">
           查看设备详情
         </el-button>
-        <el-button v-if="detail.canPostpone" type="warning" @click="openPostponeDialog">
-          延期校准到期日
+        <el-button v-if="detail.canCalibrate" type="success" @click="openCalibrationDialog">
+          完成校准
         </el-button>
         <el-button v-if="detail.link" type="primary" @click="goTo(detail.link)">
           {{ detail.link.label }}
@@ -186,47 +186,60 @@
       </template>
     </el-dialog>
 
-    <!-- 文档型校准提醒：延期校准到期日 -->
-    <el-dialog v-model="postponeVisible" title="延期校准到期日" width="480px" destroy-on-close>
+    <!-- 文档型校准提醒：完成校准 -->
+    <el-dialog v-model="calibrationVisible" title="完成校准" width="480px" destroy-on-close>
       <el-alert
         type="info"
         :closable="false"
-        title="延期后会写入审计日志，原到期日、新到期日和延期原因都会保留。"
+        title="登记本次校准后，系统按「校准日期 + 周期」自动算出下次到期日，并写入审计日志。"
         show-icon
         style="margin-bottom:16px;"
       />
-      <div class="postpone-summary">
-        <div>设备：{{ postponeState.deviceLabel || '—' }}</div>
-        <div>文档：{{ postponeState.docName || '—' }}</div>
-        <div>原到期日：{{ postponeState.currentDueDate || '—' }}</div>
+      <div class="calibration-summary">
+        <div>设备：{{ calibrationState.deviceLabel || '—' }}</div>
+        <div>文档：{{ calibrationState.docName || '—' }}</div>
+        <div>当前到期日：{{ calibrationState.currentDueDate || '—' }}</div>
       </div>
-      <el-form :model="postponeForm" label-width="100px">
-        <el-form-item label="新到期日" required>
+      <el-form :model="calibrationForm" label-width="100px">
+        <el-form-item label="校准日期" required>
           <el-date-picker
-            v-model="postponeForm.new_due_date"
+            v-model="calibrationForm.calibrated_date"
             type="date"
             value-format="YYYY-MM-DD"
-            placeholder="请选择新的校准到期日"
+            placeholder="请选择本次校准日期"
             :clearable="false"
-            :disabled-date="disablePostponeDate"
+            :disabled-date="disableFutureDate"
             style="width:100%;"
           />
         </el-form-item>
-        <el-form-item label="延期原因" required>
+        <el-form-item label="校准周期" required>
+          <el-input-number
+            v-model="calibrationForm.cycle_days"
+            :min="1"
+            :max="3650"
+            controls-position="right"
+            style="width:140px;"
+          />
+          <span style="margin-left:8px;color:var(--text-muted);">天</span>
+        </el-form-item>
+        <el-form-item label="下次到期日">
+          <span class="next-due-preview">{{ nextDuePreview || '—' }}</span>
+        </el-form-item>
+        <el-form-item label="备注">
           <el-input
-            v-model="postponeForm.reason"
+            v-model="calibrationForm.remark"
             type="textarea"
-            :rows="3"
+            :rows="2"
             maxlength="200"
             show-word-limit
-            placeholder="请说明延期原因，例如：等待外校机构排期"
+            placeholder="选填，例如：校准机构、证书编号、校准结论"
           />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="postponeVisible = false">取消</el-button>
-        <el-button type="primary" :loading="postponeSaving" @click="submitPostpone">
-          确认延期
+        <el-button @click="calibrationVisible = false">取消</el-button>
+        <el-button type="primary" :loading="calibrationSaving" @click="submitCalibration">
+          确认完成
         </el-button>
       </template>
     </el-dialog>
@@ -235,12 +248,12 @@
 
 
 <script>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import api from '../api/auth'
-import { postponeDocumentCalibrationDue } from '../api/documents'
+import { completeDocumentCalibration } from '../api/documents'
 import {
   deviceStatusLabel,
   maintenanceTypeLabel as maintTypeLabel,
@@ -281,13 +294,13 @@ export default {
     const detailVisible = ref(false)
     const detail = reactive({
       title: '', items: [], deviceId: null, link: null,
-      canPostpone: false, postponeDocId: null,
+      canCalibrate: false, calibrateDocId: null,
     })
 
-    const postponeVisible = ref(false)
-    const postponeSaving = ref(false)
-    const postponeForm = reactive({ new_due_date: '', reason: '' })
-    const postponeState = reactive({
+    const calibrationVisible = ref(false)
+    const calibrationSaving = ref(false)
+    const calibrationForm = reactive({ calibrated_date: '', cycle_days: 365, remark: '' })
+    const calibrationState = reactive({
       docId: null, docName: '', currentDueDate: '', deviceLabel: '',
     })
 
@@ -310,58 +323,64 @@ export default {
       const pad = (n) => String(n).padStart(2, '0')
       return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
     }
-    const defaultPostponeDate = () => {
-      const value = new Date()
-      value.setDate(value.getDate() + 30)
-      return formatLocalDate(value)
-    }
-    const disablePostponeDate = (date) => {
+    const disableFutureDate = (date) => {
       const today = new Date()
       today.setHours(0, 0, 0, 0)
-      if (date < today) return true
-      if (!postponeState.currentDueDate) return false
-      const current = new Date(`${postponeState.currentDueDate}T00:00:00`)
-      return date <= current
+      return date > today
     }
 
-    const openPostponeDialog = () => {
-      if (!detail.canPostpone || !detail.postponeDocId) return
-      Object.assign(postponeState, {
-        docId: detail.postponeDocId,
+    // 下次到期日预览：校准日期 + 周期（天）
+    const nextDuePreview = computed(() => {
+      if (!calibrationForm.calibrated_date) return ''
+      const cycle = Number(calibrationForm.cycle_days)
+      if (!Number.isFinite(cycle) || cycle <= 0) return ''
+      const base = new Date(`${calibrationForm.calibrated_date}T00:00:00`)
+      if (Number.isNaN(base.getTime())) return ''
+      base.setDate(base.getDate() + cycle)
+      return formatLocalDate(base)
+    })
+
+    const openCalibrationDialog = () => {
+      if (!detail.canCalibrate || !detail.calibrateDocId) return
+      Object.assign(calibrationState, {
+        docId: detail.calibrateDocId,
         docName: detail.items.find((i) => i.label === '来源名称')?.value || '',
         currentDueDate: detail.items.find((i) => i.label === '到期日')?.value || '',
         deviceLabel: detail.items.find((i) => i.label === '设备编码')?.value || '',
       })
-      postponeForm.new_due_date = defaultPostponeDate()
-      postponeForm.reason = ''
+      calibrationForm.calibrated_date = formatLocalDate(new Date())
+      calibrationForm.cycle_days = 365
+      calibrationForm.remark = ''
       detailVisible.value = false
-      postponeVisible.value = true
+      calibrationVisible.value = true
     }
 
-    const submitPostpone = async () => {
-      if (!postponeForm.new_due_date) {
-        ElMessage.warning('请选择新的校准到期日')
+    const submitCalibration = async () => {
+      if (!calibrationForm.calibrated_date) {
+        ElMessage.warning('请选择本次校准日期')
         return
       }
-      if (!postponeForm.reason.trim()) {
-        ElMessage.warning('请填写延期原因')
+      if (!calibrationForm.cycle_days || calibrationForm.cycle_days <= 0) {
+        ElMessage.warning('校准周期必须大于 0 天')
         return
       }
-      postponeSaving.value = true
+      calibrationSaving.value = true
       try {
-        await postponeDocumentCalibrationDue(postponeState.docId, {
-          calibration_due_date: postponeForm.new_due_date,
-          reason: postponeForm.reason.trim(),
+        const res = await completeDocumentCalibration(calibrationState.docId, {
+          calibrated_date: calibrationForm.calibrated_date,
+          cycle_days: calibrationForm.cycle_days,
+          remark: calibrationForm.remark.trim(),
         })
-        ElMessage.success(`已延期至 ${postponeForm.new_due_date}`)
-        postponeVisible.value = false
+        const nextDue = res?.calibration_due_date ? `，下次到期日 ${res.calibration_due_date}` : ''
+        ElMessage.success(`已完成校准${nextDue}`)
+        calibrationVisible.value = false
         await load()
       } catch (e) {
         const raw = e?.response?.data?.detail
         const msg = typeof raw === 'object' ? raw?.message || raw?.detail : raw
-        ElMessage.error(msg || '延期失败，请重试')
+        ElMessage.error(msg || '提交失败，请重试')
       } finally {
-        postponeSaving.value = false
+        calibrationSaving.value = false
       }
     }
 
@@ -369,8 +388,8 @@ export default {
       const items = []
       let title = '提醒详情'
       let link = null
-      let canPostpone = false
-      let postponeDocId = null
+      let canCalibrate = false
+      let calibrateDocId = null
       const deviceId = row.device_id || null
 
       if (category === 'calibration') {
@@ -387,8 +406,8 @@ export default {
         } else if (row.source === 'calibration_profile') {
           link = { label: '定位该校准档案', path: '/calibration', query: { device: deviceId } }
         } else {
-          canPostpone = true
-          postponeDocId = row.id
+          canCalibrate = true
+          calibrateDocId = row.id
           link = { label: '查看该文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
         }
       } else if (category === 'maintenance') {
@@ -443,7 +462,7 @@ export default {
         link = { label: '前往审批任务', path: '/approvals' }
       }
 
-      Object.assign(detail, { title, items, deviceId, link, canPostpone, postponeDocId })
+      Object.assign(detail, { title, items, deviceId, link, canCalibrate, calibrateDocId })
       detailVisible.value = true
     }
 
@@ -462,8 +481,8 @@ export default {
       loading, todoTab, reminders, summary, load, severityType, maintTypeLabel,
       deviceStatusLabel, spareAlertTypeLabel,
       detailVisible, detail, openDetail, goTo,
-      postponeVisible, postponeSaving, postponeForm, postponeState,
-      disablePostponeDate, openPostponeDialog, submitPostpone,
+      calibrationVisible, calibrationSaving, calibrationForm, calibrationState,
+      disableFutureDate, openCalibrationDialog, submitCalibration, nextDuePreview,
     }
   },
 }
@@ -509,7 +528,7 @@ export default {
   white-space: nowrap;
 }
 
-.postpone-summary {
+.calibration-summary {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -520,6 +539,12 @@ export default {
   background: var(--surface-sunken);
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.next-due-preview {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-color-primary);
 }
 
 @media (max-width: 1280px) {

@@ -177,7 +177,7 @@ export const AUDIT_ACTION_LABELS = {
   export_documents: '导出文档清单',
   import_devices: '导入设备台账',
   inbound_spare_part: '备件入库',
-  postpone_calibration_due: '延期校准到期日',
+  complete_calibration: '完成校准',
   preview_document: '在线预览文档',
   process_password_reset: '处理密码重置',
   reject_device_change: '驳回设备变更',

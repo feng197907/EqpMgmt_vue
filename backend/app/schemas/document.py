@@ -41,10 +41,11 @@ class DocumentReviewRequest(BaseModel):
     remark: Optional[str] = None
 
 
-class DocumentCalibrationDueUpdate(BaseModel):
-    """延期文档的校准到期日；新日期必须晚于当前到期日。"""
-    calibration_due_date: date
-    reason: str
+class DocumentCompleteCalibration(BaseModel):
+    """登记一次完成校准：按本次校准日期 + 周期自动算出下次到期日。"""
+    calibrated_date: date
+    cycle_days: int
+    remark: Optional[str] = None
 
 
 class DocumentVersionOut(BaseModel):
