@@ -218,11 +218,12 @@ export default {
 </script>
 
 <style scoped>
-/* 概览面板：六项合成一块，用细线分隔，比六个独立白块规整 */
+/* 概览面板：七项等宽排列，用 1px 间隙形成分隔线，避免最后一项折行 */
 .summary-panel {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  background: var(--surface-card);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border-subtle);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
@@ -233,12 +234,12 @@ export default {
 .summary-item {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
-  padding: 16px 18px;
-  border-right: 1px solid #F4F5F7;
+  min-width: 0;
+  padding: 16px 14px;
+  background: var(--surface-card);
 }
-
-.summary-item:last-child { border-right: none; }
 
 .summary-item__value {
   font-size: 24px;
@@ -253,16 +254,15 @@ export default {
   font-size: 12.5px;
   color: var(--text-muted);
   line-height: 1.4;
+  white-space: nowrap;
 }
 
-@media (max-width: 1200px) {
-  .summary-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .summary-item:nth-child(3n) { border-right: none; }
-  .summary-item:nth-child(-n+3) { border-bottom: 1px solid #F4F5F7; }
+@media (max-width: 1280px) {
+  .summary-panel { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (max-width: 768px) {
-  .summary-panel { margin-bottom: 12px; }
+  .summary-panel { margin-bottom: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-item { padding: 12px 14px; }
   .summary-item__value { font-size: 20px; }
   .summary-item__label { font-size: 11.5px; }
