@@ -240,6 +240,7 @@ import {
 import api from '../api/auth'
 import { setCurrentUser, clearPermissions, hasPerm } from '../utils/permissions'
 import { userRoleLabel } from '../utils/fieldLabels'
+import { on as onAppEvent, off as offAppEvent } from '../utils/appEvents'
 
 // 移动端断点：与 theme.css 中的媒体查询保持一致
 const MOBILE_QUERY = '(max-width: 768px)'
@@ -378,6 +379,12 @@ export default {
       }
     }
 
+    // 业务页面处理完申请后主动通知布局层，立刻刷新角标
+    const refreshBadgesAfterAction = () => {
+      fetchPendingCount()
+      fetchReminderTotal()
+    }
+
     const startPoll = () => {
       // 首屏立即拉取一次提醒总数
       fetchReminderTotal()
@@ -403,9 +410,11 @@ export default {
       else if (mql.addListener) mql.addListener(onMqlChange)
       fetchMe()
       startPoll()
+      onAppEvent('business-action-completed', refreshBadgesAfterAction)
     })
 
     onUnmounted(() => {
+      offAppEvent('business-action-completed', refreshBadgesAfterAction)
       if (pollTimer) clearInterval(pollTimer)
       if (mql) {
         if (mql.removeEventListener) mql.removeEventListener('change', onMqlChange)

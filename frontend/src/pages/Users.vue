@@ -343,6 +343,7 @@ import {
 } from '../api/permissions'
 import { ROLES, ROLE_LABELS, hasPerm } from '../utils/permissions'
 import { PASSWORD_HINT, validatePassword } from '../utils/passwordPolicy'
+import { emit as emitAppEvent } from '../utils/appEvents'
 import api from '../api/auth'
 
 export default {
@@ -598,6 +599,7 @@ export default {
         resetResult.value = res.data.new_password
         ElMessage.success('密码重置成功')
         await loadResets()
+        emitAppEvent('business-action-completed')
       } catch (e) {
         ElMessage.error(e.response?.data?.detail || '重置失败')
       } finally {
@@ -611,6 +613,7 @@ export default {
         await api.post(`/api/v1/password/resets/${id}/cancel`)
         ElMessage.success('已取消该申请')
         await loadResets()
+        emitAppEvent('business-action-completed')
       } catch { /* cancelled */ }
     }
 
