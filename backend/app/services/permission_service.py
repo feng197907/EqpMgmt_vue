@@ -54,20 +54,17 @@ def get_permissions_map(db: Session) -> Dict[str, List[str]]:
 
 
 def role_has_permission(db: Session, role: str, permission: str) -> bool:
-    """Fast check used by the auth dependencies."""
+    """Fast check used by the auth dependencies.
+
+    Uses :func:`get_permissions_for_role` so the code-defined defaults still
+    apply on databases that have not been seeded yet, matching the RBAC
+    middleware behaviour.
+    """
     if role == "admin":
         return True
     if permission not in PERMISSION_KEYS:
         return False
-    return (
-        db.query(RolePermission)
-        .filter(
-            RolePermission.role == role,
-            RolePermission.permission == permission,
-        )
-        .first()
-        is not None
-    )
+    return permission in get_permissions_for_role(db, role)
 
 
 # ── Write ───────────────────────────────────────────────────────────────────

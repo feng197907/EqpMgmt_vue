@@ -1,8 +1,9 @@
 """Device status-change routes — create, list, approve/reject change requests.
 
 Creation is allowed for equipment engineers and admins; approval/rejection
-requires admin or QA manager role.  The built-in ``admin`` account is exempt
-from signature-password re-verification; other accounts are unchanged.
+requires the configurable ``approvals`` permission.  The built-in ``admin``
+account is exempt from signature-password re-verification; other accounts
+are unchanged.
 """
 
 from typing import Optional
@@ -10,7 +11,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from backend.app.api.deps import get_db, get_current_user, require_role
+from backend.app.api.deps import get_db, get_current_user, require_permission, require_role
 from backend.app.models.device import Device
 from backend.app.models.user import User
 from backend.app.schemas.device_change import DeviceChangeCreate, DeviceChangeOut, DeviceChangeDecision
@@ -100,7 +101,7 @@ def decide_change_request(
     payload: DeviceChangeDecision,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = require_role("admin", "qa_manager"),
+    current_user: User = require_permission("approvals"),
 ):
     """Approve or reject a device status-change request.
 

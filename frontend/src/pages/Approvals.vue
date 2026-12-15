@@ -167,7 +167,8 @@ export default {
         const res = await api.get('/api/v1/approvals/')
         requests.value = res.data
       } catch (e) {
-        ElMessage.error('加载审批列表失败')
+        const detail = e?.response?.data?.detail
+        ElMessage.error((typeof detail === 'object' ? detail?.message : detail) || '加载审批列表失败')
       } finally {
         loading.value = false
       }

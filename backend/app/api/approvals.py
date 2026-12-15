@@ -1,7 +1,8 @@
 """Approval routes — list, approve, reject approval requests.
 
 All business logic is delegated to :mod:`backend.app.services.approval_service`.
-An approval decision takes effect only **after** the approver's password is
+Access is granted by the configurable ``approvals`` permission, not a fixed
+role list.  An approval decision takes effect only **after** the approver's password is
 re-verified as an electronic signature (21 CFR Part 11).  The built-in ``admin``
 account is explicitly exempt from this second factor; every other account is
 unchanged.
@@ -10,16 +11,13 @@ unchanged.
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from backend.app.api.deps import get_db, require_role
+from backend.app.api.deps import get_db, require_permission
 from backend.app.models.user import User
 from backend.app.schemas.approval import ApprovalDecision
 from backend.app.services import approval_service, esign_service
 from backend.app.services.esign_service import SignatureVerificationError
 
 router = APIRouter()
-
-# Roles permitted to decide approvals (matches GitHub ROLE_PERMISSIONS).
-APPROVER_ROLES = ("admin", "qa_manager", "validation_engineer", "production_supervisor")
 
 
 def _verify_signature(db: Session, user: User, password: str, request: Request) -> str:
@@ -45,7 +43,7 @@ def _verify_signature(db: Session, user: User, password: str, request: Request) 
 @router.get("/")
 def list_requests(
     db: Session = Depends(get_db),
-    current_user: User = require_role(*APPROVER_ROLES),
+    current_user: User = require_permission("approvals"),
 ):
     """List all pending approval requests."""
     results = approval_service.list_pending_requests(db)
@@ -65,7 +63,7 @@ def list_requests(
 @router.get("/pending")
 def list_pending(
     db: Session = Depends(get_db),
-    current_user: User = require_role(*APPROVER_ROLES),
+    current_user: User = require_permission("approvals"),
 ):
     """Alias for the pending-approval list (used by the frontend API client)."""
     return list_requests(db, current_user)
@@ -77,7 +75,7 @@ def approve_request(
     request: Request,
     decision: ApprovalDecision = None,
     db: Session = Depends(get_db),
-    current_user: User = require_role(*APPROVER_ROLES),
+    current_user: User = require_permission("approvals"),
 ):
     """Approve a request with electronic-signature password verification."""
     password = decision.password if decision else ""
@@ -107,7 +105,7 @@ def reject_request(
     request: Request,
     decision: ApprovalDecision = None,
     db: Session = Depends(get_db),
-    current_user: User = require_role(*APPROVER_ROLES),
+    current_user: User = require_permission("approvals"),
 ):
     """Reject a request with electronic-signature password verification."""
     password = decision.password if decision else ""

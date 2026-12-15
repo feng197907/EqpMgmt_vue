@@ -9,9 +9,10 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from backend.app.core.security import decode_token
-from backend.app.core.permissions import ROLES
+from backend.app.core.permissions import PERMISSION_KEYS, ROLES
 from backend.app.db.session import SessionLocal
 from backend.app.models.user import User
+from backend.app.services.permission_service import role_has_permission
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -106,3 +107,34 @@ def require_role(*allowed_roles: str) -> Depends:
         return current_user
 
     return Depends(_role_checker)
+
+
+def require_permission(permission: str) -> Depends:
+    """FastAPI dependency that enforces a configurable role permission.
+
+    Unlike :func:`require_role`, this reads ``role_permissions`` so granting
+    a menu/feature permission in 系统设置 actually takes effect at the API
+    layer.  ``admin`` always passes.
+
+    Usage::
+
+        @router.get("/")
+        def list_items(user: User = require_permission("approvals")):
+            ...
+    """
+    if permission not in PERMISSION_KEYS:
+        raise ValueError(f"未知权限 {permission}，可选权限：{', '.join(sorted(PERMISSION_KEYS))}")
+
+    def _permission_checker(
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user),
+    ) -> User:
+        role = getattr(current_user, "role", None)
+        if role == "admin" or role_has_permission(db, role, permission):
+            return current_user
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"角色 {role} 没有权限：{permission}",
+        )
+
+    return Depends(_permission_checker)
