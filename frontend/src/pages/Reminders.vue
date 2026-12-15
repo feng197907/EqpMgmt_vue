@@ -51,7 +51,7 @@
       <el-col :xs="24" :lg="12">
         <el-card style="margin-bottom:16px;">
           <template #header><strong>校准到期提醒</strong></template>
-          <el-table :data="reminders.calibration" stripe size="small" empty-text="暂无校准到期提醒">
+          <el-table :data="reminders.calibration" stripe size="small" empty-text="暂无校准到期提醒" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'calibration')">
             <el-table-column prop="device_code" label="设备编码" width="118" class-name="col-code" />
             <el-table-column prop="device_name" label="设备名称" min-width="80" show-overflow-tooltip />
             <el-table-column prop="title" label="来源" width="78" show-overflow-tooltip />
@@ -68,7 +68,7 @@
       <el-col :xs="24" :lg="12">
         <el-card style="margin-bottom:16px;">
           <template #header><strong>维护到期提醒（7 日内）</strong></template>
-          <el-table :data="reminders.maintenance" stripe size="small" empty-text="暂无维护到期提醒">
+          <el-table :data="reminders.maintenance" stripe size="small" empty-text="暂无维护到期提醒" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'maintenance')">
             <el-table-column prop="device_code" label="设备编码" width="118" class-name="col-code" />
             <el-table-column prop="device_name" label="设备名称" min-width="80" show-overflow-tooltip />
             <el-table-column prop="maintenance_type" label="类型" width="96" class-name="col-type">
@@ -88,7 +88,7 @@
     <!-- 文档定期复审 -->
     <el-card style="margin-bottom:16px;">
       <template #header><strong>文档待复审（30 日内）</strong></template>
-      <el-table :data="reminders.reviews" stripe size="small" empty-text="暂无待复审文档">
+      <el-table :data="reminders.reviews" stripe size="small" empty-text="暂无待复审文档" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'reviews')">
         <el-table-column prop="device_code" label="设备编码" width="118" class-name="col-code" />
         <el-table-column prop="device_name" label="设备名称" min-width="120" show-overflow-tooltip />
         <el-table-column prop="title" label="文档" min-width="200" show-overflow-tooltip />
@@ -107,7 +107,7 @@
       <el-col :xs="24" :lg="8">
         <el-card style="margin-bottom:16px;">
           <template #header><strong>待审批</strong></template>
-          <el-table :data="reminders.approvals" stripe size="small" empty-text="无待审批">
+          <el-table :data="reminders.approvals" stripe size="small" empty-text="无待审批" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'approvals')">
             <el-table-column prop="doc_name" label="文档" min-width="160" show-overflow-tooltip />
             <el-table-column prop="created_by" label="提交者" width="110" />
           </el-table>
@@ -120,7 +120,7 @@
       <el-col :xs="24" :lg="8">
         <el-card style="margin-bottom:16px;">
           <template #header><strong>借阅中</strong></template>
-          <el-table :data="reminders.borrowed" stripe size="small" empty-text="无借阅中文档">
+          <el-table :data="reminders.borrowed" stripe size="small" empty-text="无借阅中文档" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'borrowed')">
             <el-table-column prop="doc_name" label="文档" min-width="112" show-overflow-tooltip />
             <el-table-column prop="borrower" label="借阅人" width="84" show-overflow-tooltip />
             <el-table-column prop="expected_return_date" label="应还日" width="92" />
@@ -136,7 +136,7 @@
           <template #header><strong>备件预警 / 待变更</strong></template>
           <el-tabs v-model="todoTab">
             <el-tab-pane label="备件预警" name="alerts">
-              <el-table :data="reminders.spare_alerts" stripe size="small" empty-text="无预警">
+              <el-table :data="reminders.spare_alerts" stripe size="small" empty-text="无预警" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'spare_alerts')">
                 <el-table-column prop="spare_part_id" label="备件ID" width="90" />
                 <el-table-column prop="alert_type" label="预警类型" min-width="120">
                   <template #default="{ row }">{{ spareAlertTypeLabel(row.alert_type) }}</template>
@@ -145,7 +145,7 @@
               </el-table>
             </el-tab-pane>
             <el-tab-pane label="待变更" name="changes">
-              <el-table :data="reminders.device_changes" stripe size="small" empty-text="无待变更">
+              <el-table :data="reminders.device_changes" stripe size="small" empty-text="无待变更" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'device_changes')">
                 <el-table-column label="设备" min-width="130">
                   <template #default="{ row }">
                     <div style="line-height:1.4;">{{ row.device_name || '—' }}</div>
@@ -164,12 +164,31 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <!-- 点击提醒行查看详情 -->
+    <el-dialog v-model="detailVisible" :title="detail.title" width="560px" destroy-on-close>
+      <el-descriptions :column="1" border size="small">
+        <el-descriptions-item v-for="item in detail.items" :key="item.label" :label="item.label">
+          {{ item.value }}
+        </el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button v-if="detail.deviceId" @click="goTo(`/devices/${detail.deviceId}`)">
+          查看设备详情
+        </el-button>
+        <el-button v-if="detail.link" type="primary" @click="goTo(detail.link.path)">
+          {{ detail.link.label }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 
 <script>
 import { ref, reactive, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
 import api from '../api/auth'
 import {
@@ -208,10 +227,113 @@ export default {
 
     const severityType = (s) => ({ danger: 'danger', warning: 'warning', info: 'info' }[s] || 'info')
 
+    const router = useRouter()
+    const detailVisible = ref(false)
+    const detail = reactive({ title: '', items: [], deviceId: null, link: null })
+
+    const addItem = (items, label, value) => {
+      if (value !== null && value !== undefined && value !== '') items.push({ label, value })
+    }
+    const daysText = (days) => {
+      if (days === null || days === undefined) return ''
+      if (days < 0) return `已逾期 ${Math.abs(days)} 天`
+      if (days === 0) return '今天到期'
+      return `剩余 ${days} 天`
+    }
+    const sourceLabel = (source) => ({
+      document: '校准文档',
+      maintenance_plan: '维护计划',
+      calibration_profile: '校准档案',
+    }[source] || '—')
+
+    const openDetail = (row, category) => {
+      const items = []
+      let title = '提醒详情'
+      let link = null
+      const deviceId = row.device_id || null
+
+      if (category === 'calibration') {
+        title = '校准到期提醒详情'
+        addItem(items, '设备编码', row.device_code)
+        addItem(items, '设备名称', row.device_name)
+        addItem(items, '来源', sourceLabel(row.source))
+        addItem(items, '来源名称', row.title)
+        addItem(items, '到期日', row.due_date)
+        addItem(items, '剩余时间', daysText(row.days_left))
+        addItem(items, '状态', row.label)
+        if (row.source === 'maintenance_plan') {
+          link = { label: '前往维护管理', path: `/maintenance/${deviceId}` }
+        } else if (row.source === 'calibration_profile') {
+          link = { label: '前往计量校准', path: '/calibration' }
+        } else {
+          link = { label: '前往文档管理', path: '/documents' }
+        }
+      } else if (category === 'maintenance') {
+        title = '维护到期提醒详情'
+        addItem(items, '设备编码', row.device_code)
+        addItem(items, '设备名称', row.device_name)
+        addItem(items, '维护类型', maintTypeLabel(row.maintenance_type))
+        addItem(items, '到期日', row.due_date)
+        addItem(items, '剩余时间', daysText(row.days_left))
+        addItem(items, '状态', row.label)
+        link = { label: '前往维护管理', path: `/maintenance/${deviceId}` }
+      } else if (category === 'reviews') {
+        title = '文档待复审详情'
+        addItem(items, '设备编码', row.device_code)
+        addItem(items, '设备名称', row.device_name)
+        addItem(items, '文档', row.title)
+        addItem(items, '版本', row.version)
+        addItem(items, '复审日期', row.due_date)
+        addItem(items, '剩余时间', daysText(row.days_left))
+        addItem(items, '状态', row.label)
+        link = { label: '前往文档管理', path: '/documents' }
+      } else if (category === 'approvals') {
+        title = '待审批详情'
+        addItem(items, '审批ID', row.id)
+        addItem(items, '文档', row.doc_name)
+        addItem(items, '提交者', row.created_by)
+        addItem(items, '提交时间', row.created_at)
+        link = { label: '前往审批任务', path: '/approvals' }
+      } else if (category === 'borrowed') {
+        title = '借阅中详情'
+        addItem(items, '借阅ID', row.id)
+        addItem(items, '文档', row.doc_name)
+        addItem(items, '借阅人', row.borrower)
+        addItem(items, '应还日', row.expected_return_date)
+        addItem(items, '状态', row.severity === 'danger' ? '已逾期' : '借阅中')
+        link = { label: '前往借阅管理', path: '/borrowing' }
+      } else if (category === 'spare_alerts') {
+        title = '备件预警详情'
+        addItem(items, '预警ID', row.id)
+        addItem(items, '备件ID', row.spare_part_id)
+        addItem(items, '预警类型', spareAlertTypeLabel(row.alert_type))
+        addItem(items, '当前库存', row.current_stock)
+        addItem(items, '预警阈值', row.threshold)
+        link = { label: '前往备件管理', path: '/spare-parts' }
+      } else if (category === 'device_changes') {
+        title = '待变更详情'
+        addItem(items, '申请ID', row.id)
+        addItem(items, '设备编码', row.device_code)
+        addItem(items, '设备名称', row.device_name)
+        addItem(items, '目标状态', deviceStatusLabel(row.new_status))
+        addItem(items, '变更原因', row.reason)
+        link = { label: '前往审批任务', path: '/approvals' }
+      }
+
+      Object.assign(detail, { title, items, deviceId, link })
+      detailVisible.value = true
+    }
+
+    const goTo = (path) => {
+      detailVisible.value = false
+      router.push(path)
+    }
+
     onMounted(load)
     return {
       loading, todoTab, reminders, summary, load, severityType, maintTypeLabel,
       deviceStatusLabel, spareAlertTypeLabel,
+      detailVisible, detail, openDetail, goTo,
     }
   },
 }
