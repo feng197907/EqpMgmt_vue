@@ -61,6 +61,14 @@
                 <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="对应对象" width="96">
+              <template #default="{ row }">
+                <el-button v-if="makeLink(row, 'calibration')" link type="primary" size="small" @click.stop="goTo(makeLink(row, 'calibration'))">
+                  {{ makeLink(row, 'calibration').label }} →
+                </el-button>
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
           </el-table>
         </el-card>
       </el-col>
@@ -80,6 +88,14 @@
                 <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="对应对象" width="96">
+              <template #default="{ row }">
+                <el-button v-if="makeLink(row, 'maintenance')" link type="primary" size="small" @click.stop="goTo(makeLink(row, 'maintenance'))">
+                  {{ makeLink(row, 'maintenance').label }} →
+                </el-button>
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
           </el-table>
         </el-card>
       </el-col>
@@ -87,7 +103,7 @@
 
     <!-- 文档定期复审 -->
     <el-card style="margin-bottom:16px;">
-      <template #header><strong>文档待复审（30 日内）</strong></template>
+      <template #header><strong>文档待复审（60 日内）</strong></template>
       <el-table :data="reminders.reviews" stripe size="small" empty-text="暂无待复审文档" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'reviews')">
         <el-table-column prop="device_code" label="设备编码" width="118" class-name="col-code" />
         <el-table-column prop="device_name" label="设备名称" min-width="120" show-overflow-tooltip />
@@ -97,6 +113,14 @@
         <el-table-column label="状态" width="104">
           <template #default="{ row }">
             <el-tag :type="severityType(row.severity)" size="small">{{ row.label }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="对应对象" width="88">
+          <template #default="{ row }">
+            <el-button v-if="makeLink(row, 'reviews')" link type="primary" size="small" @click.stop="goTo(makeLink(row, 'reviews'))">
+              {{ makeLink(row, 'reviews').label }} →
+            </el-button>
+            <span v-else>—</span>
           </template>
         </el-table-column>
       </el-table>
@@ -110,6 +134,13 @@
           <el-table :data="reminders.approvals" stripe size="small" empty-text="无待审批" style="cursor:pointer;" @row-click="(row) => openDetail(row, 'approvals')">
             <el-table-column prop="doc_name" label="文档" min-width="160" show-overflow-tooltip />
             <el-table-column prop="created_by" label="提交者" width="110" />
+            <el-table-column label="对应对象" width="88">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click.stop="goTo(makeLink(row, 'approvals'))">
+                  {{ makeLink(row, 'approvals').label }} →
+                </el-button>
+              </template>
+            </el-table-column>
           </el-table>
           <div style="margin-top:8px;text-align:right;">
             <el-button link type="primary" @click="$router.push('/approvals')">前往审批 →</el-button>
@@ -124,6 +155,13 @@
             <el-table-column prop="doc_name" label="文档" min-width="112" show-overflow-tooltip />
             <el-table-column prop="borrower" label="借阅人" width="84" show-overflow-tooltip />
             <el-table-column prop="expected_return_date" label="应还日" width="92" />
+            <el-table-column label="对应对象" width="88">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" @click.stop="goTo(makeLink(row, 'borrowed'))">
+                  {{ makeLink(row, 'borrowed').label }} →
+                </el-button>
+              </template>
+            </el-table-column>
           </el-table>
           <div style="margin-top:8px;text-align:right;">
             <el-button link type="primary" @click="$router.push('/borrowing')">查看借阅 →</el-button>
@@ -142,6 +180,13 @@
                   <template #default="{ row }">{{ spareAlertTypeLabel(row.alert_type) }}</template>
                 </el-table-column>
                 <el-table-column prop="current_stock" label="当前库存" width="100" />
+                <el-table-column label="对应对象" width="88">
+                  <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click.stop="goTo(makeLink(row, 'spare_alerts'))">
+                      {{ makeLink(row, 'spare_alerts').label }} →
+                    </el-button>
+                  </template>
+                </el-table-column>
               </el-table>
             </el-tab-pane>
             <el-tab-pane label="待变更" name="changes">
@@ -158,6 +203,13 @@
                   <template #default="{ row }">{{ deviceStatusLabel(row.new_status) }}</template>
                 </el-table-column>
                 <el-table-column prop="reason" label="原因" min-width="120" show-overflow-tooltip />
+                <el-table-column label="对应对象" width="88">
+                  <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click.stop="goTo(makeLink(row, 'device_changes'))">
+                      {{ makeLink(row, 'device_changes').label }} →
+                    </el-button>
+                  </template>
+                </el-table-column>
               </el-table>
             </el-tab-pane>
           </el-tabs>
@@ -319,6 +371,31 @@ export default {
       calibration_profile: '校准档案',
     }[source] || '—')
 
+    // 每条提醒对应的实体入口：详情弹窗与列表行共用，保证两处跳转一致
+    const makeLink = (row, category) => {
+      const deviceId = row.device_id || null
+      if (category === 'calibration') {
+        if (row.source === 'maintenance_plan') {
+          return { label: '校准计划', path: `/maintenance/${deviceId}`, query: { plan: row.id } }
+        }
+        if (row.source === 'calibration_profile') {
+          return { label: '校准档案', path: '/calibration', query: { device: deviceId } }
+        }
+        return { label: '校准文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
+      }
+      if (category === 'maintenance') {
+        return { label: '维护计划', path: `/maintenance/${deviceId}`, query: { plan: row.id } }
+      }
+      if (category === 'reviews') {
+        return { label: '文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
+      }
+      if (category === 'approvals') return { label: '审批任务', path: '/approvals' }
+      if (category === 'borrowed') return { label: '借阅管理', path: '/borrowing' }
+      if (category === 'spare_alerts') return { label: '备件管理', path: '/spare-parts' }
+      if (category === 'device_changes') return { label: '审批任务', path: '/approvals' }
+      return null
+    }
+
     const formatLocalDate = (value) => {
       const pad = (n) => String(n).padStart(2, '0')
       return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`
@@ -401,14 +478,10 @@ export default {
         addItem(items, '到期日', row.due_date)
         addItem(items, '剩余时间', daysText(row.days_left))
         addItem(items, '状态', row.label)
-        if (row.source === 'maintenance_plan') {
-          link = { label: '定位该校准计划', path: `/maintenance/${deviceId}`, query: { plan: row.id } }
-        } else if (row.source === 'calibration_profile') {
-          link = { label: '定位该校准档案', path: '/calibration', query: { device: deviceId } }
-        } else {
+        link = makeLink(row, 'calibration')
+        if (row.source === 'document') {
           canCalibrate = true
           calibrateDocId = row.id
-          link = { label: '查看该文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
         }
       } else if (category === 'maintenance') {
         title = '维护到期提醒详情'
@@ -418,7 +491,7 @@ export default {
         addItem(items, '到期日', row.due_date)
         addItem(items, '剩余时间', daysText(row.days_left))
         addItem(items, '状态', row.label)
-        link = { label: '定位该维护计划', path: `/maintenance/${deviceId}`, query: { plan: row.id } }
+        link = makeLink(row, 'maintenance')
       } else if (category === 'reviews') {
         title = '文档待复审详情'
         addItem(items, '设备编码', row.device_code)
@@ -428,14 +501,14 @@ export default {
         addItem(items, '复审日期', row.due_date)
         addItem(items, '剩余时间', daysText(row.days_left))
         addItem(items, '状态', row.label)
-        link = { label: '查看该文档', path: '/documents', query: { doc: row.id, q: row.title || '' } }
+        link = makeLink(row, 'reviews')
       } else if (category === 'approvals') {
         title = '待审批详情'
         addItem(items, '审批ID', row.id)
         addItem(items, '文档', row.doc_name)
         addItem(items, '提交者', row.created_by)
         addItem(items, '提交时间', row.created_at)
-        link = { label: '前往审批任务', path: '/approvals' }
+        link = makeLink(row, 'approvals')
       } else if (category === 'borrowed') {
         title = '借阅中详情'
         addItem(items, '借阅ID', row.id)
@@ -443,7 +516,7 @@ export default {
         addItem(items, '借阅人', row.borrower)
         addItem(items, '应还日', row.expected_return_date)
         addItem(items, '状态', row.severity === 'danger' ? '已逾期' : '借阅中')
-        link = { label: '前往借阅管理', path: '/borrowing' }
+        link = makeLink(row, 'borrowed')
       } else if (category === 'spare_alerts') {
         title = '备件预警详情'
         addItem(items, '预警ID', row.id)
@@ -451,7 +524,7 @@ export default {
         addItem(items, '预警类型', spareAlertTypeLabel(row.alert_type))
         addItem(items, '当前库存', row.current_stock)
         addItem(items, '预警阈值', row.threshold)
-        link = { label: '前往备件管理', path: '/spare-parts' }
+        link = makeLink(row, 'spare_alerts')
       } else if (category === 'device_changes') {
         title = '待变更详情'
         addItem(items, '申请ID', row.id)
@@ -459,7 +532,7 @@ export default {
         addItem(items, '设备名称', row.device_name)
         addItem(items, '目标状态', deviceStatusLabel(row.new_status))
         addItem(items, '变更原因', row.reason)
-        link = { label: '前往审批任务', path: '/approvals' }
+        link = makeLink(row, 'device_changes')
       }
 
       Object.assign(detail, { title, items, deviceId, link, canCalibrate, calibrateDocId })
@@ -480,7 +553,7 @@ export default {
     return {
       loading, todoTab, reminders, summary, load, severityType, maintTypeLabel,
       deviceStatusLabel, spareAlertTypeLabel,
-      detailVisible, detail, openDetail, goTo,
+      detailVisible, detail, openDetail, goTo, makeLink,
       calibrationVisible, calibrationSaving, calibrationForm, calibrationState,
       disableFutureDate, openCalibrationDialog, submitCalibration, nextDuePreview,
     }
