@@ -82,7 +82,7 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
   <tr>
     <td>
       <img src="docs/screenshots/document-center.png" width="100%" alt="文档管理">
-      <br><sub><b>文档管理</b>：手册/校准/证书分类，草稿→待审批→生效→归档状态链，PDF 与图片在线预览</sub>
+      <br><sub><b>文档管理</b>：手册/校准/证书分类，草稿→待审批→生效→归档状态链，PDF、图片、纯文本与 Word 在线预览</sub>
     </td>
     <td>
       <img src="docs/screenshots/maintenance.png" width="100%" alt="维护管理">
@@ -164,16 +164,16 @@ FastAPI + Vue 3 前后端分离 · JWT 认证 · RBAC 权限 · 电子签名 · 
 |------|------|------|
 | **设备管理** | 新增/编辑/7 状态管理 | 完整的设备生命周期管理，列表分页 + 关键词搜索 + Excel 台账导出 |
 | **设备变更** | 状态变更审批流 | 变更申请 + 审批 + 电子签名 |
-| **设备维护** | 维护计划与执行 | 预防性维护，支持备件消耗与历史导出 |
+| **设备维护** | 维护计划与执行 | 预防性维护/校准/定期检查周期计划，下次到期按周期自动计算；故障维修统一由维修记录登记；支持备件消耗与历史导出 |
 | **备件管理** | 库存/入库/消耗/预警/成本统计 | 加权平均价、批量消耗、Excel 导出 |
-| **文档中心** | 上传/下载/版本历史/在线预览 | PDF、图片、纯文本内联预览，旧版本自动归档 |
+| **文档中心** | 上传/下载/版本历史/在线预览 | PDF、图片、纯文本、Word（`.docx` 提取正文文本，`.doc` 需 LibreOffice）内联预览；同名旧版本自动归档，不同名称文档互不影响；删除仅管理员可用 |
 | **借阅管理** | 借出/归还 | 文档资产追踪，逾期提醒 |
 | **审批流程** | 审批 + 强制电子签名 | 密码二次验证，3 次失败锁定 5 分钟 |
 | **仪表盘** | 统计概览 + 质量效率 KPI | 校准合格率、维护按时完成率、超期事项（可展开明细）、备件成本趋势 |
-| **提醒中心** | 七类待办聚合 | 校准/维护到期、文档复审、待审批、借阅、备件预警、待变更 |
-| **维护工单** | 检查项逐项执行 + 验收闭环 | 预防性维护/日常点检/校准前检查模板，可滚动维护计划到期日 |
+| **提醒中心** | 七类待办聚合 | 校准/维护到期、文档复审、待审批、借阅、备件预警、待变更；列表带「对应对象」入口直达对应计划/校准/文档/审批等页面 |
+| **维护工单** | 检查项逐项执行 + 验收闭环 | 预防性维护/日常点检/校准前检查模板，可关联维护计划并自动带出到期日，验收合格滚动计划到期日 |
 | **计量校准** | 校准档案与校准记录 | 量程/允差/不确定度/标准器，到期提醒与合格率 |
-| **设备可靠性** | MTBF / MTTR / 可用率 | 按 30/90/180/365 天窗口统计，支持故障类别分布 |
+| **设备可靠性** | MTBF / MTTR / 可用率 | 按 30/90/180/365 天窗口统计，支持故障类别分布；维护管理页只统计当前选中设备 |
 | **设备时间线** | 单设备全事件视图 | 文档/维护/维修/校准/工单/状态变更/签名按时间倒序汇总 |
 | **主动通知** | 企业微信 / 钉钉 / 邮件 | 每日定时推送提醒汇总，支持页面预览与立即推送 |
 | **审计日志** | 多维筛选 + Excel 导出 | 时间/目标类型筛选，导出行为留痕 |
@@ -333,7 +333,7 @@ cd /opt/eqpmgmt
 bash deploy/deploy-from-git.sh             # 拉 origin/main → npm ci → build → 重建镜像 → 校验
 ```
 
-`deploy/deploy-from-git.sh` 会依次：`git fetch` → 比对版本（无变化则跳过）→ `npm ci` + `npm run build` → `docker compose build` 前后端 → `up -d` → 健康检查 → 比对容器内 `index.html` hash。任一步失败自动回滚源码到上一版并重建旧镜像，数据库/上传文件（`dms_data` / `dms_uploads` / `dms_logs` 卷）不受影响。
+`deploy/deploy-from-git.sh` 会依次：`git fetch` → 比对版本（无变化则跳过）→ `npm ci` + `npm run build` → `docker compose build` 前后端 → `up -d` → 健康检查 → 比对容器内 `index.html` hash。部署前会打印目标版本、**提交信息、提交作者与提交时间**，完成时再次显示提交信息。任一步失败自动回滚源码到上一版并重建旧镜像，数据库/上传文件（`dms_data` / `dms_uploads` / `dms_logs` 卷）不受影响。
 
 回滚到指定版本 / 强制重新部署：
 
@@ -495,7 +495,7 @@ http://localhost:8000/docs
 | 设备 | `/api/v1/devices` | 设备管理、状态变更、分页查询、台账导出、批量导入、设备时间线 |
 | 文档 | `/api/v1/documents` | 文档上传/下载/审批、在线预览、Excel 导出 |
 | 审批 | `/api/v1/approvals` | 审批流程处理 |
-| 维护 | `/api/v1/maintenance` | 维护计划/记录/维修、停机时段 |
+| 维护 | `/api/v1/maintenance` | 维护计划（预防性维护/校准/定期检查）/记录/维修、停机时段、检查项模板与维护工单 |
 | 维护工单 | `/api/v1/maintenance/work-orders` | 工单 CRUD、检查项执行、提交验收、全量统计 |
 | 计量校准 | `/api/v1/calibration` | 校准档案与记录、到期提醒、档案导出 |
 | 设备可靠性 | `/api/v1/reliability` | MTBF / MTTR / 可用率（按窗口统计） |
@@ -551,9 +551,9 @@ MySQL 数据库需要预先创建；SQLAlchemy 连接池配置仍可通过 `DB_P
 | `devices` | 设备表 |
 | `documents` / `document_versions` | 文档表与不可变版本快照 |
 | `approvals` / `approval_steps` | 审批流程 |
-| `maintenance_plan` / `maintenance_record` / `repair_record` | 维护（维修记录含停机起止，用于可靠性计算） |
+| `maintenance_plan` / `maintenance_record` / `repair_record` | 维护计划（仅预防性/校准/检查，故障维修由维修记录承载）/维护记录/维修记录（含停机起止，用于可靠性计算） |
 | `checklist_templates` / `checklist_items` | 检查项模板与标准步骤 |
-| `work_orders` / `work_order_items` | 维护工单与逐项执行结果 |
+| `work_orders` / `work_order_items` | 维护工单（`plan_id` 可关联维护计划）与逐项执行结果 |
 | `calibration_profiles` / `calibration_records` | 计量校准档案（每设备一条）与历次校准记录 |
 | `spare_parts` / `spare_part_inbounds` / `spare_part_consumptions` / `spare_part_alerts` | 备件 |
 | `borrow_records` | 借阅记录 |

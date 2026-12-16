@@ -117,7 +117,10 @@ cd frontend && npm ci && npm run build && cd ..
 sudo systemctl restart dms
 ```
 
-重启时 `ensure_evolutionary_columns()` 会自动为旧库补列，无需手工 `ALTER TABLE`。
+重启时 `ensure_evolutionary_columns()` 会自动为旧库补列，无需手工 `ALTER TABLE`。重启还会幂等执行 `repair_misarchived_documents()`，恢复旧归档逻辑误归档的文档。
+
+> 老式 `.doc` 在线预览依赖服务器上的 LibreOffice（`soffice`）；未安装不影响其他功能，`.doc` 会提示下载查看，`.docx` 使用 Python 标准库提取文本无需额外安装。
+
 
 ---
 
@@ -189,6 +192,21 @@ curl -k -X POST https://127.0.0.1/api/v1/auth/login -H "Host: emanage.com" \
 
 - `.dockerignore` 里**不要出现中文文件名**，BuildKit 会把路径写进 gRPC header，非 ASCII 直接报 `non-printable ASCII characters` 构建失败。
 - `Dockerfile.backend` 里的 `COPY docs /app/docs` 必须用**目录**而非 `docs/使用手册.md`，原因同上。
+
+### git 拉取部署
+
+也支持在服务器上直接拉取 GitHub 并本地构建部署：
+
+```bash
+cd /opt/eqpmgmt
+bash deploy/deploy-from-git.sh --init   # 首次关联仓库（不覆盖 .env.docker / dist / dms.db）
+bash deploy/deploy-from-git.sh          # 日常：fetch → npm ci/build → compose build/up → 健康检查
+bash deploy/deploy-from-git.sh <commit> # 回滚到指定 commit
+FORCE_DEPLOY=1 bash deploy/deploy-from-git.sh  # 版本未变化也强制重建
+```
+
+部署脚本会打印目标版本、**提交信息（commit subject）、提交作者与提交时间**，部署完成时再次显示提交信息；任一步失败自动回滚源码并重建旧镜像。若需在线预览老式 `.doc`，需在运行环境（或后端镜像构建阶段）安装 LibreOffice。
+
 
 ---
 

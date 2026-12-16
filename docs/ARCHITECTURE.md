@@ -139,12 +139,14 @@ async def lifespan(app: FastAPI):
 
 | 服务 | 职责 |
 |------|------|
-| `work_order_service` | 工单状态流转、检查项快照、关键项判定、全量统计 |
+| `work_order_service` | 工单状态流转、检查项快照、关键项判定、全量统计；创建时校验并关联维护计划，验收合格滚动计划到期日 |
 | `calibration_service` | 档案 upsert、到期日推算、记录回写档案 |
 | `reliability_service` | 停机时段聚合，计算 MTTR / MTBF / 可用率与故障分布 |
 | `device_timeline_service` | 跨 7 类数据源汇总单设备事件流 |
-| `kpi_service` | 仪表盘 KPI 与超期明细（两者同源，保证口径一致） |
+| `kpi_service` | 仪表盘 KPI 与超期明细（两者同源，保证口径一致）；排除历史 `corrective` 维护计划 |
 | `notification_service` | 每日定时推送、通道适配（企微/钉钉/SMTP）、去重 |
+| `document_service` | 上传/版本快照、审批提交、在线预览转换（`.docx` 标准库提取文本 / `.doc` LibreOffice 转 PDF）、误归档自愈 |
+| `approval_service` | 审批通过/驳回；通过时仅归档同一设备 + 类型 + **同名文档**的旧生效版本 |
 
 ---
 
@@ -160,9 +162,9 @@ async def lifespan(app: FastAPI):
 | `document_versions` | 文档版本不可变快照 |
 | `approval_requests` / `approval_steps` | 审批流程 |
 | `device_status_requests` | 设备状态变更请求 |
-| `maintenance_plans` / `maintenance_records` / `device_repair_records` | 维护（维修记录含 `downtime_start/end`、`fault_category`） |
+| `maintenance_plans` / `maintenance_records` / `device_repair_records` | 维护（维修记录含 `downtime_start/end`、`fault_category`；`maintenance_plans` 页面仅新建 `preventive`/`calibration`/`inspection`，历史 `corrective` 保留但不进提醒与统计） |
 | `checklist_templates` / `checklist_items` | 检查项模板与标准步骤（可标记关键项） |
-| `work_orders` / `work_order_items` | 工单与逐项执行结果（创建时快照模板项） |
+| `work_orders` / `work_order_items` | 工单（`plan_id` 可关联维护计划）与逐项执行结果（创建时快照模板项） |
 | `calibration_profiles` / `calibration_records` | 校准档案（每设备一条）与历次校准记录 |
 | `spare_parts` / `spare_part_inbounds` / `spare_part_consumptions` / `spare_part_alerts` | 备件 |
 | `borrow_records` | 借阅记录 |
@@ -233,7 +235,7 @@ current_user: User = Depends(require_role(*APPROVER_ROLES))
 |------|------|
 | `src/pages/` | 21 个页面组件（Dashboard、Reminders、Devices、DeviceDetail、Documents、WorkOrders、Calibration 等） |
 | `src/components/` | 复用组件（`DocPreviewDialog` 文档预览、布局、图表等） |
-| `src/composables` · `src/utils/` | `useMediaQuery` 响应式断点、`deviceQr.js` 二维码与标签排版 |
+| `src/composables` · `src/utils/` | `useMediaQuery` 响应式断点、`deviceQr.js` 二维码与标签排版、`datetime.js` 的 `formatUtcTime`（后端 UTC → 本地时区显示）、`permissions.js` 角色/权限缓存与 `hasPerm`、`fieldLabels.js` 字段中文化映射 |
 | `src/router/index.js` | Vue Router 配置；除 `/login` 外均需 token，`meta.requiresAdmin` 限制管理员页 |
 | `src/api/` | Axios 封装，按模块拆分 JS 文件 |
 | `src/styles/theme.css` | 全局样式，含 768px 以下响应式（表格首列吸附、低频列隐藏） |
@@ -287,6 +289,34 @@ export_to_excel_bytes(prefix, title, headers, rows, column_widths)
 ### 为什么工单要快照检查项
 
 工单创建时把模板检查项复制为 `work_order_items`，而不是运行时关联模板。这样后续修改模板不会改变在途工单的判定标准——GMP 场景下，「当时按什么标准执行」必须可举证。
+
+### 为什么故障维修不作为周期计划
+
+故障是「发生才处理」的事件，不是固定周期日程；且维修记录本身已经承载故障内容、停机时段、故障类别与备件，再建一份 `corrective` 维护计划会产生两份互相矛盾的数据（旧实现需要靠「维修完成自动推进计划到期日」的补丁去消除假逾期，并污染逾期统计与 KPI）。
+
+现在的约定：
+
+1. 维护计划只允许 `preventive` / `calibration` / `inspection`，后端拒绝创建或修改为 `corrective`。
+2. 历史遗留 `corrective` 计划保留可查可停用，但提醒中心、每日推送、仪表盘 KPI/超期明细统一排除。
+3. 维修记录 `result="fixed"` 不再修改任何计划到期日；故障与停机只由维修记录承载，可靠性从维修记录的停机时段计算。
+4. 工单可显式关联维护计划（`work_orders.plan_id`）；只有关联计划的工单**验收合格**时才滚动该计划的 `next_due_date`。
+
+### 为什么文档归档按「设备 + 类型 + 名称」
+
+文档的版本线是**同名文档自己的版本历史**，而同一设备、同一类型下可能存在多份不同名称的文档（例如同一设备多份手册）。旧实现按 `(device_id, doc_type)` 归档，导致审批通过一份文档时把其他名称的文档也误归档。
+
+现在的约定：
+
+- 上传时只有同名文件才写入旧版本快照；审批通过时只归档同 `device_id` + `doc_type` + `doc_name` 的旧 `active` 版本。
+- 启动时 `repair_misarchived_documents()` 幂等执行：若某文档名称下已没有任何 `active/pending/draft` 文档，则把最新一条被误归档的记录恢复为 `active`。
+- 文档删除接口仅 `admin` 可调用，不限制文档状态；前端删除按钮同样只对管理员显示，避免前端出现越权入口。
+
+### 为什么预览格式分层处理
+
+- **零依赖优先**：PDF、图片、纯文本直接内联返回；`.docx` 本质是 zip，用标准库解析 `word/document.xml` 提取段落与表格文本即可离线预览正文，不引入第三方包。
+- **可选增强**：老式 `.doc` 为二进制格式，无法用标准库可靠解析；服务器装有 LibreOffice（`soffice --headless --convert-to pdf`）时转为 PDF 再内联预览，否则返回明确的 400 提示并引导下载。
+- **错误透传**：预览请求使用 blob 响应，后端 400 的 JSON 错误体需要前端先从 Blob 解码出 `detail`，避免统一吞成「预览失败」。
+- **编码兼容**：纯文本按 UTF-8 渲染，出现替换字符时前端用 GBK 重试，兼容 Windows 常见的中文 GBK 导出文件。
 
 ---
 

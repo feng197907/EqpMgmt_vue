@@ -26,6 +26,7 @@
 - Node.js 16+ / npm
 - Git
 - （可选）MySQL 8.0+，默认使用 SQLite 无需安装
+- （可选）LibreOffice（`soffice`）：仅老式 `.doc` 在线预览需要；不安装时 `.doc` 会提示下载查看，`.docx` 使用 Python 标准库提取文本，无需额外依赖
 
 ### 快速启动
 
@@ -249,6 +250,9 @@ except Exception:
 - 全局样式写入 `frontend/src/styles/theme.css`；页面专属样式放 `<style scoped>`
 - 响应式：768px 以下表格首列吸附（`.table-card`）、低频列隐藏（`.low-priority-col`）
 - API 调用统一放 `src/api/*.js`，不要在组件里直接写 `fetch`
+- 时间显示：后端时间以 UTC 存储且无时区标识，前端统一用 `src/utils/datetime.js` 的 `formatUtcTime()` 转成本地时区展示；日期计算用本地日期（不要用 `toISOString()` 取日期，避免跨日差一天）
+- 权限展示：按钮/菜单显隐用 `src/utils/permissions.js` 的 `hasPerm` / `currentRole`；仅管理员操作的按钮（例如文档删除）用 `currentRole() === 'admin'` 控制，同时后端仍需二次校验
+- 字段中文化：接口仍返回英文枚举/字段，展示统一使用 `src/utils/fieldLabels.js` 映射（与后端 `backend/app/utils/field_labels.py` 保持一致）
 
 ### 认证与路由
 
@@ -276,11 +280,13 @@ py -3 -m pytest backend/tests/test_esign.py -q
 
 ### 当前基线
 
-截至 2026-12-11：**123 passed / 0 failed**。覆盖认证、设备、校准、工单、可靠性、通知、权限、分页、导出、KPI、时间线、预览、超期口径等模块。
+截至 2026-12-16：**156 passed / 0 failed**。覆盖认证、设备、校准、工单、可靠性、通知、权限、分页、导出、KPI、时间线、预览、超期口径、维护计划移除故障维修、工单关联计划、文档归档范围与误归档恢复等模块。
 
 ```bash
 python -m pytest backend/tests/ -q
 ```
+
+> 新增回归测试文件：`test_corrective_plan_removed.py`（故障维修计划移除）、`test_document_archive_scope.py`（同名归档、误归档恢复、管理员/非管理员删除权限）；`test_p2_preview.py` 扩展了 `.docx`、`.doc` 与 GBK 场景。
 
 测试已从「临时验收脚本」转为**长期资产**：每个功能模块对应一个 `test_*.py`，改动相关模块时必须同步更新并跑全量。
 

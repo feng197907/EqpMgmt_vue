@@ -1,6 +1,6 @@
 # DMS API 参考文档
 
-> 适用于当前 **FastAPI + Vue 3** 版本（文档更新：2026-12-11）。
+> 适用于当前 **FastAPI + Vue 3** 版本（文档更新：2026-12-16）。
 > 除登录外所有端点均需 JWT 认证。完整交互式文档见启动后的 `/docs`（Swagger UI）与 `/redoc`。
 
 ---
@@ -203,6 +203,8 @@ file=@设备台账.xlsx
 | GET | `/api/v1/reliability?days=90` | 全设备可靠性概览 |
 | GET | `/api/v1/reliability/{device_id}?days=90` | 单设备 MTBF / MTTR / 可用率 |
 
+> 维护管理页底部的可靠性卡片固定调用 `GET /api/v1/reliability/{device_id}`，只显示当前选中设备的指标；切换页面顶部设备后重新查询。时间字段统一为 UTC，前端用 `formatUtcTime` 转成本地时间显示。
+
 ### 设备时间线
 
 `types` 为逗号分隔的事件类型，省略则全部返回：
@@ -260,11 +262,11 @@ GET /api/v1/reliability/10?days=90
 | POST | `/api/v1/documents/upload` | 上传文档（multipart/form-data） |
 | GET | `/api/v1/documents/{doc_id}` | 文档详情 |
 | GET | `/api/v1/documents/{doc_id}/download` | 下载当前版本（计下载次数） |
-| GET | `/api/v1/documents/{doc_id}/preview` | 在线预览（PDF / 图片 / 纯文本，`inline` 返回） |
+| GET | `/api/v1/documents/{doc_id}/preview` | 在线预览（PDF / 图片 / 纯文本 / Word，`inline` 返回） |
 | GET | `/api/v1/documents/download-zip` | 批量打包下载 |
 | POST | `/api/v1/documents/{doc_id}/submit` | 提交审批 |
 | POST | `/api/v1/documents/{doc_id}/review` | 记录一次复审并滚动下次复审日 |
-| DELETE | `/api/v1/documents/{doc_id}` | 删除文档（admin；仅软删） |
+| DELETE | `/api/v1/documents/{doc_id}` | 删除文档（仅 admin；软删除，不限制文档状态） |
 | GET | `/api/v1/documents/export` | 导出文档列表 xlsx |
 | GET | `/api/v1/documents/{doc_id}/versions` | 版本历史列表 |
 | GET | `/api/v1/documents/versions/{version_id}/download` | 下载历史版本 |
@@ -276,11 +278,13 @@ GET /api/v1/documents/12/preview
 ```
 
 - PDF → `application/pdf`，响应头 `Content-Disposition: inline`，前端用 `<iframe>` 内嵌
-- 图片（png/jpg/jpeg/gif/webp）→ 对应 `image/*`
-- 纯文本（txt/csv/md/log）→ `text/plain; charset=utf-8`
-- 其他格式 → `400`，提示改用下载
+- 图片（png/jpg/jpeg/gif/webp/bmp/svg）→ 对应 `image/*`
+- 纯文本（txt/csv/md/log）→ `text/plain; charset=utf-8`；前端按 UTF-8 解码出现乱码时自动按 GBK 重试
+- Word `.docx` → 用标准库提取正文段落与表格文本，写入临时文本文件以 `text/plain; charset=utf-8` 内联返回（不保留排版，零新依赖）
+- 老式 Word `.doc` → 服务器安装 LibreOffice（`soffice`）时转 PDF 返回 `application/pdf`；未安装或转换失败 → `400 {"detail": "旧版 .doc 需要服务器安装 LibreOffice 才能在线预览，请下载后查看"}`
+- 其他格式 → `400 {"detail": "该格式暂不支持在线预览，请下载后查看"}`
 
-预览**不累加** `download_count`，但会写一条 `preview_document` 审计日志。
+预览**不累加** `download_count`，但会写一条 `preview_document` 审计日志。转换生成的临时文件在响应发送后由后台任务清理。前端预览请求使用 `responseType: 'blob'`，遇到 4xx 时会解析错误 blob 中的 `detail` 并展示真实原因（不再统一显示「预览失败」）。
 
 ### 文档复审
 
@@ -301,7 +305,7 @@ file=@...&doc_name=IQ报告&device_id=1&doc_type=iq&version=v2.0
 &change_reason=修订第3章&remarks=备注
 ```
 
-上传时若同设备同类型文档已存在，旧版本会自动归档到 `document_versions` 表（不可变快照），`change_reason` 一并记录。
+上传时**仅当文件名与同设备、同类型下已有文档同名**，才视为该文档的新版本：旧版本自动归档到 `document_versions` 表（不可变快照），`change_reason` 一并记录；不同名称的同类型文档互不影响，可同时生效。
 
 ### 版本历史响应示例
 
@@ -350,6 +354,10 @@ POST /api/v1/device-changes/7/decide
 {"action":"approve","comment":"确认报废","password":"当前用户密码"}
 ```
 
+**文档审批归档范围**：审批通过时只归档「同一 `device_id` + 同一 `doc_type` + 同一 `doc_name`」下其他 `active` 文档，同设备同类型但不同名称的文档不会被归档（修复旧版按 `device_id + doc_type` 全量归档的问题）。后端启动时会执行幂等的 `repair_misarchived_documents()`：若某文档名称下已没有任何 `active/pending/draft` 文档，则将最新一条被误归档的文档恢复为 `active`。
+
+**删除文档**：`DELETE /api/v1/documents/{doc_id}` 仅 `admin` 可调用（`require_admin`），其他角色返回 `403 需要管理员权限`；不限制文档状态（生效/归档/待审批/草稿均可软删除）。
+
 ---
 
 ## 维护管理
@@ -367,7 +375,9 @@ POST /api/v1/device-changes/7/decide
 | POST | `/api/v1/maintenance/devices/{device_id}/repair-records` | 新增维修记录（admin） |
 | DELETE | `/api/v1/maintenance/devices/{device_id}/repair-records/{record_id}` | 删除维修记录（admin） |
 
-**维护类型**：`maintenance`（保养）、`calibration`（校准）、`inspection`（巡检）。
+**维护类型**：`preventive`（预防性维护）、`calibration`（校准）、`inspection`（定期检查）。
+
+> **故障维修计划已移除**：`POST/PUT` 计划接口拒绝 `maintenance_type="corrective"`（返回 400），创建计划下拉也不再提供该类型。历史遗留的 `corrective` 计划保留在数据库中可查看/停用，但不再进入提醒中心、每日推送、仪表盘 KPI 与超期明细；维修记录 `result="fixed"` 也不会再自动推进任何计划的下次到期日。故障与停机统一记录在维修记录中，可靠性指标仍由维修记录的停机时段计算。
 
 **维修记录的停机字段**：新增/编辑维修记录时可传 `downtime_start`、`downtime_end`、`fault_category`、`production_line`。停机时段是 [`/reliability`](#设备时间线与可靠性) 计算 MTBF / MTTR / 可用率的唯一依据；不填则该条记录不参与停机统计。
 
@@ -375,8 +385,10 @@ POST /api/v1/device-changes/7/decide
 |------|------|------|
 | `downtime_start` | datetime | 停机开始 |
 | `downtime_end` | datetime \| null | 停机结束；为空时按当前时间计算 |
-| `fault_category` | string \| null | 故障类别：设备故障 / 部件老化 / 部件磨损 / 操作异常 等 |
+| `fault_category` | string \| null | 故障类别：机械 / 电气 / 控制系统 / 软件 / 其他 等 |
 | `production_line` | string \| null | 受影响生产线 |
+
+**页面口径**：维护管理页的可靠性卡片调用 `GET /api/v1/reliability/{device_id}?days=180`，只统计当前选中设备（切换设备即重新查询）；接口返回时间字段为 UTC，前端通过 `utils/datetime.js` 的 `formatUtcTime` 转为浏览器本地时间展示。
 
 ### 维护导出与全局列表（独立路由前缀）
 
@@ -438,7 +450,7 @@ POST /api/v1/maintenance/work-orders
   "device_id": 5,
   "title": "灭菌器月度预防性维护",
   "template_id": 1,
-  "plan_id": null,
+  "plan_id": 3,
   "assignee": "张工",
   "priority": "high",
   "due_date": "2026-12-20",
@@ -447,6 +459,14 @@ POST /api/v1/maintenance/work-orders
 ```
 
 `template_id` 省略时默认套用预防性维护检查表；工单创建时会把模板检查项复制成 `work_order_items` 快照，后续改模板不影响在途工单。
+
+**关联维护计划（`plan_id`，可选）**：
+- 计划必须存在、属于同一 `device_id`、且 `is_active=True` 且 `is_closed=False`，否则返回 `400`（`维护计划不存在` / `维护计划不属于该设备` / `维护计划已停用或已关闭，不能关联新工单`）。
+- 传入 `plan_id` 且未传 `due_date` 时，`due_date` 自动取该计划的 `next_due_date`。
+- 列表/详情响应包含 `plan_id` 与 `plan_label`（形如 `#3 预防性维护（2027-01-15 到期）`；无关联则为 `null`）。
+- 验收通过且 `result="合格"` 时，关联计划的 `next_due_date` 自动滚动为 `今天 + interval_days`；结果不合格不滚动。
+
+**前端行为**：新建工单选择设备后，「关联维护计划」下拉只列出该设备启用中的计划（显示 `#ID 维护类型 · 下次到期`）；选中计划会自动把计划到期日填入截止日期，仍可手动修改；切换设备会清空旧计划与自动填入的日期。
 
 ### 录入执行结果
 
