@@ -13,6 +13,7 @@
       <div v-if="error" class="preview-error">
         <el-icon :size="30"><Document /></el-icon>
         <p>{{ error }}</p>
+        <el-button type="primary" size="small" @click="downloadIt">下载后查看</el-button>
       </div>
       <template v-else>
         <iframe
@@ -83,14 +84,8 @@ export default {
       try {
         preview.value = await fetchDocumentPreview(id)
       } catch (e) {
-        const detail = e?.response?.data?.detail
-        // blob 响应下 detail 可能以 Blob 形式返回，尽量还原可读信息
-        let message = '预览失败，请下载后查看'
-        if (typeof detail === 'string') message = detail
-        else if (detail instanceof Blob) {
-          try { message = JSON.parse(await detail.text())?.detail || message } catch { /* ignore */ }
-        }
-        error.value = message
+        // API 层已把 blob 错误体还原成可读 message，优先用它
+        error.value = e?.message || '预览失败，请下载后查看'
       } finally {
         loading.value = false
       }

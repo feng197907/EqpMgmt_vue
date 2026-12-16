@@ -7,6 +7,10 @@ enforced consistently.
 import io
 import os
 import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime, timedelta
 from typing import Optional, List
@@ -497,6 +501,84 @@ def download_document(db: Session, doc_id: int, *, current_user: Optional[User] 
     return doc
 
 
+def extract_docx_text(path: str) -> str:
+    """用标准库从 .docx 提取正文纯文本（段落 + 表格），零第三方依赖。
+
+    只解析 OOXML 的 word/document.xml，忽略样式、图片等；目的是让浏览器
+    能快速预览文字内容，完整排版仍需下载后用 Word 打开。
+    """
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    try:
+        with zipfile.ZipFile(path) as archive:
+            xml_bytes = archive.read("word/document.xml")
+    except (zipfile.BadZipFile, KeyError, OSError) as exc:
+        raise ValueError("无法解析 Word 文档内容") from exc
+
+    root = ET.fromstring(xml_bytes)
+    lines: List[str] = []
+
+    def text_of(node) -> str:
+        return "".join(part.text or "" for part in node.iter(f"{ns}t")).strip()
+
+    def walk(node) -> None:
+        for child in node:
+            if child.tag == f"{ns}p":
+                value = text_of(child)
+                if value:
+                    lines.append(value)
+            elif child.tag == f"{ns}tbl":
+                for row in child.findall(f"{ns}tr"):
+                    cells = [text_of(cell) for cell in row.findall(f"{ns}tc")]
+                    if any(cells):
+                        lines.append(" | ".join(cells))
+            elif child.tag in {f"{ns}sdt", f"{ns}body"}:
+                walk(child)
+
+    body = root.find(f"{ns}body")
+    if body is not None:
+        walk(body)
+    return "\n".join(lines) if lines else "（文档正文为空，或仅包含图片）"
+
+
+def _doc_to_pdf(path: str) -> Optional[str]:
+    """用 LibreOffice headless 把老式 .doc 转成临时 PDF，返回 PDF 路径。
+
+    未安装 LibreOffice 或转换失败时返回 ``None``，由调用方给出明确提示。
+    """
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        return None
+    temp_dir = tempfile.mkdtemp(prefix="dms_preview_")
+    try:
+        result = subprocess.run(
+            [
+                soffice, "--headless", "--norestore", "--convert-to", "pdf",
+                "--outdir", temp_dir, path,
+            ],
+            capture_output=True,
+            timeout=90,
+            check=False,
+        )
+        if result.returncode != 0:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            return None
+        pdfs = [f for f in os.listdir(temp_dir) if f.lower().endswith(".pdf")]
+        if not pdfs:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            return None
+        # 拷到独立临时文件后删除转换目录，接口层只需 os.remove 一个路径
+        with open(os.path.join(temp_dir, pdfs[0]), "rb") as src:
+            data = src.read()
+        fd, out_path = tempfile.mkstemp(prefix="dms_preview_", suffix=".pdf")
+        with os.fdopen(fd, "wb") as dst:
+            dst.write(data)
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        return out_path
+    except (OSError, subprocess.SubprocessError):
+        shutil.rmtree(temp_dir, ignore_errors=True)
+        return None
+
+
 # 可在浏览器内直接预览的扩展名 → MIME 类型（P2-2）
 PREVIEWABLE_TYPES = {
     ".pdf": "application/pdf",
@@ -517,10 +599,15 @@ PREVIEWABLE_TYPES = {
 def prepare_preview(
     db: Session, doc_id: int, *, current_user: Optional[User] = None
 ) -> tuple:
-    """校验预览权限并返回 ``(doc, absolute_path, media_type)``。
+    """校验预览权限并返回 ``(doc, absolute_path, media_type, is_temp)``。
 
     与下载权限一致（draft 仅上传者/管理员可见），但不累加下载次数。
+    ``is_temp=True`` 表示 path 是转换生成的临时文件，接口层发送完需清理。
     不支持的格式抛 ``NotImplementedError``，由接口层转成 400。
+
+    Word 支持：
+    - .docx：用标准库提取正文，写成 utf-8 文本文件内联预览（零依赖）。
+    - .doc：尝试用 LibreOffice headless 转 PDF；未安装则明确提示下载。
     """
     doc = get_document(db, doc_id)
     if doc.status not in {"active", "archived", "draft"}:
@@ -543,9 +630,30 @@ def prepare_preview(
     filename = resolve_download_filename(doc.doc_name, path)
     ext = os.path.splitext(filename)[1].lower()
     media_type = PREVIEWABLE_TYPES.get(ext)
-    if not media_type:
-        raise NotImplementedError("该格式暂不支持在线预览，请下载后查看")
-    return doc, path, media_type
+    if media_type:
+        return doc, path, media_type, False
+
+    # .docx → 正文纯文本（临时 utf-8 文件）
+    if ext == ".docx":
+        try:
+            text = extract_docx_text(path)
+        except ValueError as exc:
+            raise NotImplementedError(str(exc))
+        fd, temp_path = tempfile.mkstemp(prefix="dms_preview_", suffix=".txt")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        return doc, temp_path, "text/plain; charset=utf-8", True
+
+    # .doc（老式二进制）→ LibreOffice 转 PDF
+    if ext == ".doc":
+        pdf = _doc_to_pdf(path)
+        if pdf:
+            return doc, pdf, "application/pdf", True
+        raise NotImplementedError(
+            "旧版 .doc 需要服务器安装 LibreOffice 才能在线预览，请下载后查看"
+        )
+
+    raise NotImplementedError("该格式暂不支持在线预览，请下载后查看")
 
 
 def submit_document(db: Session, doc_id: int, *, current_user: User) -> dict:

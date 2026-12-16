@@ -1,7 +1,20 @@
 """文档在线预览（P2-2）测试。"""
 
+import zipfile
+
 from backend.app.models.document import Document
 from backend.app.services import device_service
+
+
+def _make_docx(path, text="安装运行方案\n第二段内容"):
+    """用标准库造一个最小 .docx（仅 document.xml 正文）。"""
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    body = "".join(f"<w:p><w:r><w:t>{line}</w:t></w:r></w:p>" for line in text.split("\n"))
+    xml = (
+        f'<w:document xmlns:w="{ns}"><w:body>{body}</w:body></w:document>'
+    ).encode("utf-8")
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("word/document.xml", xml)
 
 
 def _device(db, test_user, code="PV-001"):
@@ -66,16 +79,60 @@ def test_preview_text(client, auth_headers, db, test_user, tmp_path):
     assert "text/plain" in resp.headers["content-type"]
 
 
-def test_preview_unsupported_format(client, auth_headers, db, test_user, tmp_path):
+def test_preview_docx_extracts_text(client, auth_headers, db, test_user, tmp_path):
     device = _device(db, test_user)
     docx = tmp_path / "sop.docx"
-    docx.write_bytes(b"PK\x03\x04fake")
+    _make_docx(docx, "安装运行方案\n第二段内容")
     doc = _doc(db, device.id, docx, name="SOP.docx")
+
+    resp = client.get(f"/api/v1/documents/{doc.id}/preview", headers=auth_headers)
+
+    assert resp.status_code == 200
+    assert "text/plain" in resp.headers["content-type"]
+    assert "安装运行方案" in resp.text
+    assert "第二段内容" in resp.text
+
+
+def test_preview_docx_is_plain_text_not_binary(client, auth_headers, db, test_user, tmp_path):
+    """历史 docx 被当作不支持格式的回归：现在应返回纯文本而不是 400。"""
+    device = _device(db, test_user)
+    docx = tmp_path / "sop.docx"
+    _make_docx(docx)
+    doc = _doc(db, device.id, docx, name="SOP.docx")
+
+    resp = client.get(f"/api/v1/documents/{doc.id}/preview", headers=auth_headers)
+
+    assert resp.status_code == 200
+    assert resp.text
+
+
+def test_preview_unsupported_format(client, auth_headers, db, test_user, tmp_path):
+    device = _device(db, test_user)
+    bin_file = tmp_path / "data.bin"
+    bin_file.write_bytes(b"\x00\x01\x02binary")
+    doc = _doc(db, device.id, bin_file, name="data.bin")
 
     resp = client.get(f"/api/v1/documents/{doc.id}/preview", headers=auth_headers)
 
     assert resp.status_code == 400
     assert "不支持在线预览" in resp.json()["detail"]
+
+
+def test_preview_legacy_doc_prompt(client, auth_headers, db, test_user, tmp_path, monkeypatch):
+    """老式 .doc 在没有 LibreOffice 时给出明确提示，而不是笼统失败。"""
+    device = _device(db, test_user)
+    doc_file = tmp_path / "old.doc"
+    doc_file.write_bytes(b"\xd0\xcf\x11\xe0fake ole2")
+    doc = _doc(db, device.id, doc_file, name="老文档.doc")
+
+    # 强制走「未安装 LibreOffice」分支，避免依赖测试机是否装了 soffice
+    from backend.app.services import document_service
+
+    monkeypatch.setattr(document_service, "_doc_to_pdf", lambda path: None)
+    resp = client.get(f"/api/v1/documents/{doc.id}/preview", headers=auth_headers)
+
+    assert resp.status_code == 400
+    assert "LibreOffice" in resp.json()["detail"]
 
 
 def test_preview_draft_requires_owner(client, normal_auth_headers, db, test_user, tmp_path):

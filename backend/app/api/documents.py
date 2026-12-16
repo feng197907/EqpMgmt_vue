@@ -12,6 +12,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
 from fastapi.responses import FileResponse, StreamingResponse, Response
+from starlette.background import BackgroundTask
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, require_admin, get_current_user, require_permission
@@ -211,7 +212,7 @@ def preview_document(
     不累加下载次数；不支持的格式返回 400，由前端提示下载查看。
     """
     try:
-        doc, path, media_type = document_service.prepare_preview(
+        doc, path, media_type, is_temp = document_service.prepare_preview(
             db, doc_id, current_user=current_user
         )
     except ValueError as exc:
@@ -228,10 +229,14 @@ def preview_document(
     from backend.app.services.audit_service import log_action
     log_action(db, current_user.username, "preview_document", "document", doc.id, "在线预览文档")
     db.commit()
+    # 转换生成的临时文件（docx 文本 / .doc 转 PDF）在响应发送后清理，
+    # 用 background 而不是直接删除，避免 FileResponse 尚未读完文件。
+    background = BackgroundTask(os.remove, path) if is_temp else None
     return FileResponse(
         path,
         media_type=media_type,
         headers={"Content-Disposition": disposition},
+        background=background,
     )
 
 

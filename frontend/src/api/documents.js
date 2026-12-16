@@ -103,18 +103,44 @@ export async function submitDocument(docId) {
  * 返回 { kind: 'pdf' | 'image' | 'text' | 'other', url, text }，
  * 由调用方决定渲染方式；url 为 blob URL，关闭预览时需 revoke。
  */
+// 把 blob 按 UTF-8 解码；若出现替换字符（中文 Windows 常见 GBK 编码）则用 GBK 重试
+async function decodeText(blob) {
+  const buffer = await blob.arrayBuffer()
+  let text = new TextDecoder('utf-8').decode(buffer)
+  if (text.includes('\ufffd')) {
+    try {
+      const gbk = new TextDecoder('gbk').decode(buffer)
+      if (!gbk.includes('\ufffd')) text = gbk
+    } catch { /* 浏览器不支持 gbk 时保留 utf-8 结果 */ }
+  }
+  return text
+}
+
 export async function fetchDocumentPreview(docId) {
-  const res = await api.get(`/api/v1/documents/${docId}/preview`, {
-    responseType: 'blob',
-  })
+  let res
+  try {
+    res = await api.get(`/api/v1/documents/${docId}/preview`, {
+      responseType: 'blob',
+    })
+  } catch (e) {
+    // responseType:'blob' 下，后端的 4xx JSON 错误体也是 Blob，需手动还原 detail
+    const data = e?.response?.data
+    if (data instanceof Blob) {
+      let detail = ''
+      try {
+        detail = JSON.parse(await data.text())?.detail || ''
+      } catch { /* 非 JSON 错误体，走兜底文案 */ }
+      throw new Error(detail || '预览失败，请下载后查看')
+    }
+    throw e
+  }
   const contentType = String(res.headers['content-type'] || '').toLowerCase()
   const blob = new Blob([res.data], { type: contentType || 'application/octet-stream' })
   const url = URL.createObjectURL(blob)
   if (contentType.includes('application/pdf')) return { kind: 'pdf', url }
   if (contentType.startsWith('image/')) return { kind: 'image', url }
   if (contentType.startsWith('text/') || contentType.includes('csv')) {
-    const text = await blob.text()
-    return { kind: 'text', url, text }
+    return { kind: 'text', url, text: await decodeText(blob) }
   }
   return { kind: 'other', url }
 }
