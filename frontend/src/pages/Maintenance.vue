@@ -209,6 +209,7 @@
       <template #header>
         <div class="reliability-head">
           <strong>设备可靠性（MTBF / MTTR）</strong>
+          <span class="reliability-device">当前设备：{{ deviceLabel }}</span>
           <div class="reliability-head-right">
             <el-select v-model="reliabilityDays" style="width:120px;" @change="loadReliability">
               <el-option label="近 30 天" :value="30" />
@@ -216,9 +217,6 @@
               <el-option label="近 180 天" :value="180" />
               <el-option label="近 365 天" :value="365" />
             </el-select>
-            <el-checkbox v-model="reliabilityOnlyFailed" @change="loadReliability">
-              只看有故障的设备
-            </el-checkbox>
             <el-button size="small" :loading="reliabilityLoading" @click="loadReliability">刷新</el-button>
           </div>
         </div>
@@ -354,6 +352,7 @@
   justify-content: space-between;
   gap: 12px;
 }
+.reliability-device { font-size: 12px; color: var(--text-muted); margin-left: 12px; }
 .reliability-head-right { display: flex; align-items: center; gap: 12px; }
 .rel-summary {
   display: grid;
@@ -395,7 +394,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
 import { listDevices } from '../api/devices'
 import api from '../api/auth'
-import { getReliabilityOverview } from '../api/reliability'
+import { getDeviceReliability } from '../api/reliability'
 import {
   listMaintenancePlans,
   createMaintenancePlan,
@@ -672,7 +671,6 @@ export default {
 
     // ── 设备可靠性（MTBF / MTTR） ────────────────────────────
     const reliabilityDays = ref(180)
-    const reliabilityOnlyFailed = ref(true)
     const reliabilityLoading = ref(false)
     const reliabilityRows = ref([])
     const relSummary = ref({})
@@ -684,15 +682,14 @@ export default {
       if (v < 98.5) return 'rel-warning'
       return 'rel-ok'
     }
+    // 只统计当前设备：改用单设备接口，顶部指标块与明细表都来自同一台设备
     const loadReliability = async () => {
+      if (!deviceId.value) return
       reliabilityLoading.value = true
       try {
-        const data = await getReliabilityOverview({
-          days: reliabilityDays.value,
-          only_with_failures: reliabilityOnlyFailed.value,
-        })
-        relSummary.value = data.summary || {}
-        reliabilityRows.value = data.devices || []
+        const item = await getDeviceReliability(deviceId.value, { days: reliabilityDays.value })
+        relSummary.value = item || {}
+        reliabilityRows.value = item ? [item] : []
       } catch (e) {
         relSummary.value = {}
         reliabilityRows.value = []
@@ -761,6 +758,7 @@ export default {
       async () => {
         focusedPlanId.value = null
         await loadAll()
+        loadReliability()
       },
     )
 
@@ -781,7 +779,7 @@ export default {
       form, recordForm, repairForm,
       savingPlan, savingRecord, savingRepair,
       historyVisible, historyLoading, historyRows, historyFilters, years,
-      reliabilityDays, reliabilityOnlyFailed, reliabilityLoading, reliabilityRows, relSummary,
+      reliabilityDays, reliabilityLoading, reliabilityRows, relSummary,
       fmtHours, availabilityClass, loadReliability, goDeviceReliability,
       maintTypeLabel, urgencyLabel, urgencyTagType, resultLabel, formatTime,
       createPlan, stopPlan, fillRecordPlan, loadPlanRecords, createRecord,
