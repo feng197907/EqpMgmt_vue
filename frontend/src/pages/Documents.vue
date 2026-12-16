@@ -154,7 +154,14 @@
               >
                 复审
               </el-button>
-              <el-button size="small" type="danger" plain @click="del(row.id)" style="padding:4px 8px;">
+              <el-button
+                v-if="isAdmin"
+                size="small"
+                type="danger"
+                plain
+                @click="del(row.id)"
+                style="padding:4px 8px;"
+              >
                 删除
               </el-button>
             </div>
@@ -237,7 +244,7 @@
 </template>
 
 <script>
-import { ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Upload, Check, Search, Refresh, Document, Download } from '@element-plus/icons-vue'
 import DocPreviewDialog from '../components/DocPreviewDialog.vue'
@@ -249,6 +256,7 @@ import {
 } from '../api/documents'
 import { listDevices } from '../api/devices'
 import { DOC_CATEGORIES } from '../utils/docCategories'
+import { currentRole } from '../utils/permissions'
 import {
   documentStatusLabel as statusLabel,
   documentTypeLabel as docTypeLabel,
@@ -259,6 +267,8 @@ export default {
   components: { Upload, Check, Search, Refresh, Document, Download, DocPreviewDialog },
   setup() {
     const route = useRoute()
+    // 删除文档仅管理员可用（与后端 require_admin 保持一致）
+    const isAdmin = computed(() => currentRole() === 'admin')
     const docs = ref([])
     const devices = ref([])
     const loading = ref(false)
@@ -515,6 +525,7 @@ export default {
     )
 
     return {
+      isAdmin,
       docs, devices, loading, zipLoading, exporting, exportExcel, filters, Search, filteredDocs,
       DOC_CATEGORIES,
       page, pageSize, total, onSizeChange,

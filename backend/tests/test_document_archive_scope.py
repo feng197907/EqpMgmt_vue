@@ -107,6 +107,20 @@ def test_admin_can_delete_active_document(client, auth_headers, db, test_user):
     assert deleted.is_deleted is True
 
 
+def test_non_admin_cannot_delete_document(client, auth_headers, normal_auth_headers, db, test_user):
+    """设备工程师（user 账号同角色）调用删除接口必须被拒绝。"""
+    device = _device(db, test_user)
+    doc = _upload(client, auth_headers, device.id, "仅管理员可删.txt", b"content")
+    _submit_and_approve(db, test_user, doc["id"])
+
+    resp = client.delete(f"/api/v1/documents/{doc['id']}", headers=normal_auth_headers)
+    assert resp.status_code == 403, resp.text
+    assert "管理员权限" in resp.json()["detail"]
+
+    db.expire_all()
+    assert db.get(Document, doc["id"]).is_deleted is False
+
+
 def test_repair_restores_latest_misarchived_document_only(db, test_user):
     device = _device(db, test_user)
 
