@@ -10,7 +10,7 @@
             filterable
             placeholder="请选择设备"
             style="width: 300px;"
-            @change="handleDeviceChange"
+            @update:model-value="handleDeviceChange"
           >
             <el-option
               v-for="device in deviceOptions"
@@ -74,7 +74,10 @@
     <el-card ref="plansCardRef" style="margin-bottom:16px;">
       <template #header>
         <strong>维护计划</strong>
-        <el-button size="small" @click="loadAll">刷新</el-button>
+        <el-tag v-if="currentPlanId" type="primary" size="small" effect="light" style="margin-left:12px;">
+          当前计划：{{ currentPlanLabel }}
+        </el-tag>
+        <el-button size="small" style="float:right;" @click="loadAll">刷新</el-button>
       </template>
       <el-table :data="plans" stripe empty-text="暂无维护计划" :row-class-name="planRowClass">
         <el-table-column prop="id" label="ID" width="64" />
@@ -93,7 +96,7 @@
         <el-table-column label="操作" width="252">
           <template #default="{ row }">
             <div class="plan-actions">
-              <el-button size="small" @click="loadPlanRecords(row.id)">记录</el-button>
+              <el-button size="small" @click="loadPlanRecords(row.id, true)">记录</el-button>
               <el-button size="small" type="primary" @click="fillRecordPlan(row.id)">
                 新建记录
               </el-button>
@@ -112,6 +115,14 @@
         <strong>提交维护记录</strong>
         <span style="margin-left:12px;color:#999;">当前计划：{{ currentPlanLabel }}（编号，非记录数）</span>
       </template>
+      <el-alert
+        v-if="currentPlanId"
+        :title="`正在为 ${currentPlanLabel} 登记维护记录`"
+        type="info"
+        :closable="false"
+        show-icon
+        style="margin-bottom:12px;"
+      />
       <el-form :inline="true">
         <el-form-item label="维护内容">
           <el-input ref="recordContentRef" v-model="recordForm.content" placeholder="维护内容" style="width: 260px;" />
@@ -714,13 +725,26 @@ export default {
           `#${planId} 是校准计划，此处登记的是维护记录；校准证书/结果请到「校准管理」页维护`,
         )
       } else {
-        ElMessage.info(`已选择 ${currentPlanLabel.value}，请在下方填写维护内容后提交`)
+        ElMessage({
+          message: `已选择 ${currentPlanLabel.value}，请在下方填写维护内容后提交`,
+          type: 'success',
+          duration: 4000,
+          showClose: true,
+        })
       }
     }
 
-    const loadPlanRecords = async (planId) => {
+    const loadPlanRecords = async (planId, notify = false) => {
       currentPlanId.value = planId
       records.value = await listMaintenanceRecords(deviceId.value, planId)
+      if (notify) {
+        ElMessage({
+          message: `已切换到 ${currentPlanLabel.value}，下方仅显示该计划的维护记录`,
+          type: 'success',
+          duration: 4000,
+          showClose: true,
+        })
+      }
     }
 
     const createRecord = async () => {
