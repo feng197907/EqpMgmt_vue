@@ -449,6 +449,11 @@ export default {
 
     const devices = ref([])
     const selectedDeviceId = ref(null)
+    // selectedDeviceId 会被 el-select 的 v-model 先更新，不能用它判断“是否真的换了设备”。
+    // loadedDeviceId 记录上一次真正加载完成的数据所属设备，用它做切换防抖判断。
+    const loadedDeviceId = ref(null)
+    let loadSeq = 0
+    let deviceDetailSeq = 0
     const plans = ref([])
     const records = ref([])
     const repairRecords = ref([])
@@ -534,13 +539,16 @@ export default {
     // 路由 watcher 会随后重新拉取该设备的全部计划，不按提醒里的 plan 再做过滤。
     const handleDeviceChange = async (deviceIdValue) => {
       const nextId = parseDeviceId(deviceIdValue)
-      if (!nextId || nextId === deviceId.value) return
+      if (!nextId || nextId === loadedDeviceId.value) return
       currentDevice.value = null
       currentPlanId.value = null
       focusedPlanId.value = null
       plans.value = []
       records.value = []
       repairRecords.value = []
+      // 让仍在飞行中的旧设备请求失效，避免它回来后覆盖新设备数据
+      loadedDeviceId.value = null
+      loadSeq += 1
       const query = { ...route.query }
       delete query.plan
       delete query.device_id
@@ -551,19 +559,22 @@ export default {
     // 顶部当前设备名称：路由带进来的设备可能是停用/维修中的非 active 设备，
     // 不在 listDevices() 结果里。用单设备接口按 ID 精确获取，避免显示「未选择」。
     const loadCurrentDevice = async () => {
-      if (!deviceId.value) {
+      const targetId = deviceId.value
+      const token = ++deviceDetailSeq
+      if (!targetId) {
         currentDevice.value = null
         return
       }
       try {
-        currentDevice.value = await getDevice(deviceId.value)
+        const item = await getDevice(targetId)
+        if (token === deviceDetailSeq) currentDevice.value = item
       } catch (e) {
-        currentDevice.value = null
+        if (token === deviceDetailSeq) currentDevice.value = null
       }
     }
 
     // 从提醒中心带 plan=<id> 跳转时，定位并选中该计划
-    const applyPlanFocus = async () => {
+    const applyPlanFocus = async (targetDeviceId) => {
       const planParam = route.query.plan
       const wantedId = planParam != null && planParam !== '' ? Number(planParam) : null
       const target = wantedId != null && Number.isFinite(wantedId)
@@ -572,7 +583,7 @@ export default {
       if (target) {
         focusedPlanId.value = target.id
         currentPlanId.value = target.id
-        records.value = await listMaintenanceRecords(deviceId.value, target.id)
+        records.value = await listMaintenanceRecords(targetDeviceId, target.id)
         await nextTick()
         const cardEl = plansCardRef.value?.$el
         if (cardEl?.scrollIntoView) {
@@ -589,17 +600,27 @@ export default {
     }
 
     const loadAll = async () => {
-      if (!deviceId.value) return
-      plans.value = await listMaintenancePlans(deviceId.value)
-      repairRecords.value = await listRepairRecords(deviceId.value)
+      const targetId = deviceId.value
+      if (!targetId) return
+      const token = ++loadSeq
+      const fetchedPlans = await listMaintenancePlans(targetId)
+      const fetchedRepairs = await listRepairRecords(targetId)
+      // 切换设备期间旧请求返回时直接丢弃，避免旧设备数据覆盖当前设备
+      if (token !== loadSeq) return
+      plans.value = fetchedPlans
+      repairRecords.value = fetchedRepairs
+      loadedDeviceId.value = targetId
       // 提醒中心跳转：优先定位 query.plan 指定的计划；否则默认第一条
-      const focused = await applyPlanFocus()
+      const focused = await applyPlanFocus(targetId)
+      if (token !== loadSeq) return
       if (!focused) {
         if (!currentPlanId.value || !plans.value.some((p) => p.id === currentPlanId.value)) {
           currentPlanId.value = plans.value.length ? plans.value[0].id : null
         }
         if (currentPlanId.value) {
-          records.value = await listMaintenanceRecords(deviceId.value, currentPlanId.value)
+          const fetchedRecords = await listMaintenanceRecords(targetId, currentPlanId.value)
+          if (token !== loadSeq) return
+          records.value = fetchedRecords
         } else {
           records.value = []
         }
