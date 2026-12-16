@@ -392,7 +392,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
-import { listDevices } from '../api/devices'
+import { listDevices, getDevice } from '../api/devices'
 import api from '../api/auth'
 import { getDeviceReliability } from '../api/reliability'
 import {
@@ -452,7 +452,7 @@ export default {
       Number(route.params.deviceId || devices.value[0]?.id || 0)
     )
     const deviceLabel = computed(() => {
-      const item = devices.value.find((d) => d.id === deviceId.value)
+      const item = currentDevice.value || devices.value.find((d) => d.id === deviceId.value)
       return item ? `${item.device_code} - ${item.device_name}` : '未选择'
     })
     // 当前选中的计划：显示编号+类型，避免"15"被误读成记录条数
@@ -479,6 +479,21 @@ export default {
 
     const loadDevices = async () => {
       devices.value = await listDevices()
+    }
+
+    // 顶部当前设备名称：路由带进来的设备可能是停用/维修中的非 active 设备，
+    // 不在 listDevices() 结果里。用单设备接口按 ID 精确获取，避免显示「未选择」。
+    const currentDevice = ref(null)
+    const loadCurrentDevice = async () => {
+      if (!deviceId.value) {
+        currentDevice.value = null
+        return
+      }
+      try {
+        currentDevice.value = await getDevice(deviceId.value)
+      } catch (e) {
+        currentDevice.value = null
+      }
     }
 
     // 从提醒中心带 plan=<id> 跳转时，定位并选中该计划
@@ -757,6 +772,7 @@ export default {
       () => [route.params.deviceId, route.query.plan],
       async () => {
         focusedPlanId.value = null
+        await loadCurrentDevice()
         await loadAll()
         loadReliability()
       },
@@ -768,6 +784,7 @@ export default {
       tomorrow.setDate(tomorrow.getDate() + 1)
       form.next_due_date = tomorrow.toISOString().split('T')[0]
       await loadDevices()
+      await loadCurrentDevice()
       await loadAll()
       loadReliability()
     })
