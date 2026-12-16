@@ -112,7 +112,6 @@ def build_digest(db: Session, *, days: int = 30) -> Dict[str, Any]:
     type_labels = {
         "preventive": "预防性维护计划",
         "inspection": "定期检查计划",
-        "corrective": "故障维修计划",
     }
     for item in reminders.get("maintenance", []):
         entries.append({

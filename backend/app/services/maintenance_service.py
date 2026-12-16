@@ -139,6 +139,8 @@ def create_plan(
 ) -> dict:
     """Create a maintenance plan for a device."""
     _device_or_raise(db, device_id)
+    if maintenance_type == "corrective":
+        raise ValueError("故障维修已改由维修记录登记，不能再创建故障维修计划")
     existing = _active_plan_query(db, device_id, maintenance_type).first()
     if existing:
         raise _duplicate_plan_error(existing)
@@ -186,6 +188,8 @@ def update_plan(
 
     before = {"interval_days": plan.interval_days, "next_due_date": plan.next_due_date}
     if maintenance_type is not None and maintenance_type != plan.maintenance_type:
+        if maintenance_type == "corrective":
+            raise ValueError("故障维修已改由维修记录登记，不能再创建故障维修计划")
         dup = _active_plan_query(db, device_id, maintenance_type).filter(
             MaintenancePlan.id != plan.id,
         ).first()
@@ -381,34 +385,10 @@ def create_repair_record(
     log_action(db, current_user.username, "create_repair_record", "repair_record", record.id,
                "提交维修记录")
 
-    # 维修结果为「已修复」时，视同完成一次故障维修：自动推进该设备
-    # 「故障维修（corrective）」活跃计划的下次到期日，使逾期提醒随之消除。
-    # 同设备同类型最多只有一个活跃计划（由 _active_plan_query 约束）。
-    advanced_plan = None
-    if result == "fixed":
-        corrective_plan = _active_plan_query(db, device_id, "corrective").first()
-        if corrective_plan:
-            old_due = corrective_plan.next_due_date
-            next_due = calc_next_due_date(date.today(), corrective_plan.interval_days)
-            corrective_plan.next_due_date = next_due
-            corrective_plan.updated_at = datetime.utcnow()
-            advanced_plan = corrective_plan
-            log_action(
-                db,
-                current_user.username,
-                "advance_plan_by_repair",
-                "maintenance_plan",
-                corrective_plan.id,
-                f"维修完成（记录 {record.id}）自动更新故障维修计划下次到期日：{old_due} → {next_due}",
-                before_value=old_due,
-                after_value=next_due,
-                reason=content,
-            )
-
+    # 故障维修是事件驱动的一次性工作，只登记维修记录；不再改动任何维护计划。
+    # 历史遗留的 corrective 计划保留数据但不再参与提醒、超期统计和自动推进。
     db.commit()
     db.refresh(record)
-    if advanced_plan is not None:
-        db.refresh(advanced_plan)
     return record
 
 

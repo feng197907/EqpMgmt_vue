@@ -214,6 +214,7 @@ def get_reminders(db: Session, *, days: int = 30) -> Dict[str, Any]:
             MaintenancePlan.is_active == True,
             MaintenancePlan.is_closed == False,
             MaintenancePlan.maintenance_type != "calibration",
+            MaintenancePlan.maintenance_type != "corrective",
         )
         .all()
     )

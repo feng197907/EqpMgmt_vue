@@ -47,7 +47,6 @@
             <el-option label="预防性维护" value="preventive" />
             <el-option label="校准" value="calibration" />
             <el-option label="定期检查" value="inspection" />
-            <el-option label="故障维修" value="corrective" />
           </el-select>
         </el-form-item>
         <el-form-item label="周期(天)">

@@ -123,6 +123,7 @@ def overdue_counts(db: Session) -> dict:
             MaintenancePlan.is_active == True,
             MaintenancePlan.is_closed == False,
             MaintenancePlan.next_due_date.isnot(None),
+            MaintenancePlan.maintenance_type != "corrective",
         )
         .all()
     )
@@ -197,6 +198,7 @@ def overdue_items(db: Session, *, limit: int = 200) -> dict:
             MaintenancePlan.is_active == True,  # noqa: E712
             MaintenancePlan.is_closed == False,  # noqa: E712
             MaintenancePlan.next_due_date.isnot(None),
+            MaintenancePlan.maintenance_type != "corrective",
         )
         .all()
     ):
