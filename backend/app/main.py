@@ -89,6 +89,9 @@ async def lifespan(app: FastAPI):
         # 补齐维护工单的默认检查项模板（幂等）
         from backend.app.services.work_order_service import ensure_default_templates
         ensure_default_templates(db)
+        # 恢复被旧审批逻辑误归档的文档（幂等）
+        from backend.app.services.document_service import repair_misarchived_documents
+        repair_misarchived_documents(db)
     # 每日到期提醒推送（P1-5）：独立后台任务，未配置通道时自动空转
     from backend.app.services.notification_service import scheduler_loop
     notification_task = asyncio.create_task(scheduler_loop())

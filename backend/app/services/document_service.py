@@ -298,12 +298,14 @@ def upload_document(
     relative_path = os.path.relpath(file_path, repo_root)
     operator = current_user.username if current_user else "system"
 
-    # Archive the previous version before creating the new one (version history)
+    # Archive the previous version of the same document (same doc_name).
+    # 只有同名文件才视为同一文档的新版本；同设备同类型的其他文档互不影响。
     previous = (
         db.query(Document)
         .filter(
             Document.device_id == device_id,
             Document.doc_type == doc_type,
+            Document.doc_name == safe_name,
             Document.is_deleted == False,
         )
         .order_by(Document.upload_time.desc())
@@ -709,6 +711,49 @@ def delete_document(db: Session, doc_id: int, *, current_user: Optional[User] = 
     log_action(db, operator, "delete_document", "document", doc.id,
                f"删除 {doc.doc_name} v{doc.version}")
     db.commit()
+
+
+def repair_misarchived_documents(db: Session) -> int:
+    """恢复被旧审批逻辑误归档的文档（幂等）。
+
+    旧逻辑审批通过时按 ``(device_id, doc_type)`` 归档所有其他生效文档，
+    会把同设备同类型但不同名称的文档一并归档。这里按
+    ``(device_id, doc_type, doc_name)`` 分组：若该名称下已没有任何
+    active/pending/draft 文档，则把最新的归档文档恢复为 active。
+    """
+    archived = (
+        db.query(Document)
+        .filter(Document.is_deleted == False, Document.status == "archived")
+        .order_by(Document.upload_time.desc(), Document.id.desc())
+        .all()
+    )
+    restored = 0
+    seen = set()
+    for doc in archived:
+        key = (doc.device_id, doc.doc_type, doc.doc_name)
+        if key in seen:
+            continue
+        seen.add(key)
+        has_live = (
+            db.query(Document.id)
+            .filter(
+                Document.device_id == doc.device_id,
+                Document.doc_type == doc.doc_type,
+                Document.doc_name == doc.doc_name,
+                Document.is_deleted == False,
+                Document.status.in_(["active", "pending", "draft"]),
+            )
+            .first()
+        )
+        if has_live:
+            continue
+        doc.status = "active"
+        log_action(db, "system", "repair_archived_document", "document", doc.id,
+                   f"恢复误归档文档 {doc.doc_name} v{doc.version}")
+        restored += 1
+    if restored:
+        db.commit()
+    return restored
 
 
 # ── Version history ───────────────────────────────────────────────────────

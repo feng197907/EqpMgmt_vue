@@ -122,7 +122,7 @@
             <span v-else class="row-meta">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="370" fixed="right" align="center">
+        <el-table-column label="操作" width="410" fixed="right" align="center">
           <template #default="{ row }">
             <div class="action-btn-group">
               <el-button size="small" type="primary" plain @click="openPreview(row)" style="padding:4px 8px;">
@@ -423,10 +423,17 @@ export default {
           confirmButtonText: '确认删除',
           cancelButtonText: '取消',
         })
+      } catch (e) {
+        return // 用户取消
+      }
+      try {
         await deleteDocument(id)
         ElMessage.success('文档已删除')
         await load()
-      } catch (e) { /* cancelled */ }
+      } catch (e) {
+        const detail = e?.response?.data?.detail
+        ElMessage.error(typeof detail === 'string' ? detail : (e?.message || '删除失败'))
+      }
     }
 
     const statusClass = (status) => {
@@ -524,6 +531,9 @@ export default {
 </script>
 
 <style scoped>
+.action-btn-group :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
 .review-doc-name {
   font-size: 14px;
   color: #101828;

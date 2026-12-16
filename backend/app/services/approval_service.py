@@ -68,12 +68,15 @@ def approve_request(db: Session, request_id: int, *, current_user: User) -> None
     step.decided_by = current_user.username
     req.status = "approved"
 
-    # Activate the document and archive old versions
+    # Activate the document and archive old versions of the SAME document.
+    # 归档范围必须按文档名称限定：同一设备同一类型下可能存在多份不同名称的
+    # 文档（例如多份手册），审批通过其中一份时不能把其他文档一并归档。
     doc = db.query(Document).filter(Document.id == req.doc_id).first()
     if doc:
         db.query(Document).filter(
             Document.device_id == doc.device_id,
             Document.doc_type == doc.doc_type,
+            Document.doc_name == doc.doc_name,
             Document.status == "active",
             Document.id != doc.id,
         ).update({"status": "archived"})
