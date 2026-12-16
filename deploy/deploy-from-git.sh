@@ -125,6 +125,8 @@ else
   NEW_COMMIT="$REMOTE_HEAD"
 fi
 log "目标版本：${NEW_COMMIT:0:7}"
+log "提交信息：$(git log -1 --pretty=format:'%s' "$NEW_COMMIT")"
+log "提交作者：$(git log -1 --pretty=format:'%an' "$NEW_COMMIT")  提交时间：$(git log -1 --pretty=format:'%ad' --date=format:'%Y-%m-%d %H:%M:%S' "$NEW_COMMIT")"
 
 if [ "$OLD_COMMIT" = "$NEW_COMMIT" ] && [ "${FORCE_DEPLOY:-0}" != "1" ]; then
   log "版本未变化，跳过部署（强制部署用 FORCE_DEPLOY=1）"
@@ -182,4 +184,5 @@ fi
 trap - ERR
 echo
 printf '\033[1;32m✅ 部署完成\033[0m  版本 %s  产物 %s\n' "${NEW_COMMIT:0:7}" "$NEW_HASH"
+printf '提交信息：%s\n' "$(git log -1 --pretty=format:'%s' "$NEW_COMMIT")"
 printf '浏览器强刷：Ctrl/Cmd+Shift+R\n'
