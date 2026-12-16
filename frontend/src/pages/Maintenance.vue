@@ -3,7 +3,23 @@
     <div class="page-header">
       <div class="page-header-left">
         <h1 class="page-title">维护管理</h1>
-        <p class="page-subtitle">当前设备：{{ deviceLabel }}</p>
+        <div class="device-picker">
+          <span class="device-picker-label">当前设备</span>
+          <el-select
+            v-model="selectedDeviceId"
+            filterable
+            placeholder="请选择设备"
+            style="width: 300px;"
+            @change="handleDeviceChange"
+          >
+            <el-option
+              v-for="device in deviceOptions"
+              :key="device.id"
+              :label="deviceOptionLabel(device)"
+              :value="device.id"
+            />
+          </el-select>
+        </div>
       </div>
       <div class="page-header-right">
         <el-button @click="openHistory">维护历史</el-button>
@@ -327,6 +343,14 @@
 </template>
 
 <style scoped>
+.device-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.device-picker-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+
 .plan-actions {
   display: flex;
   align-items: center;
@@ -424,6 +448,7 @@ export default {
     const years = [new Date().getFullYear(), new Date().getFullYear() - 1, new Date().getFullYear() - 2]
 
     const devices = ref([])
+    const selectedDeviceId = ref(null)
     const plans = ref([])
     const records = ref([])
     const repairRecords = ref([])
@@ -449,12 +474,25 @@ export default {
       production_line: '',
     })
 
-    const deviceId = computed(() =>
-      Number(route.params.deviceId || devices.value[0]?.id || 0)
-    )
+    const parseDeviceId = (value) => {
+      const id = Number(value)
+      return Number.isFinite(id) && id > 0 ? id : null
+    }
+    // 兼容三种入口：提醒中心的 /maintenance/:deviceId、设备详情的 ?device_id=、
+    // 以及页面内下拉切换。selectedDeviceId 是当前页面的唯一准据。
+    const routeDeviceId = () =>
+      parseDeviceId(route.params.deviceId || route.query.device_id || route.query.device)
+
+    const deviceId = computed(() => parseDeviceId(selectedDeviceId.value) || 0)
+    const deviceOptionLabel = (device) =>
+      device.device_code
+        ? `${device.device_code} - ${device.device_name || ''}`.replace(/\s+$/, '')
+        : `#${device.id}`
     const deviceLabel = computed(() => {
-      const item = currentDevice.value || devices.value.find((d) => d.id === deviceId.value)
-      return item ? `${item.device_code} - ${item.device_name}` : '未选择'
+      const item = currentDevice.value?.id === deviceId.value
+        ? currentDevice.value
+        : devices.value.find((d) => d.id === deviceId.value)
+      return item ? deviceOptionLabel(item) : (deviceId.value ? '设备加载中…' : '未选择')
     })
     // 当前选中的计划：显示编号+类型，避免"15"被误读成记录条数
     const currentPlanLabel = computed(() => {
@@ -476,12 +514,42 @@ export default {
     const formatTime = (v) => formatUtcTime(v)
 
     const loadDevices = async () => {
-      devices.value = await listDevices()
+      // 下拉框需要包含停用/维修中的设备：这类设备仍可能有历史维护计划，
+      // 从提醒中心或设备详情进入时也必须能显示并继续切换。
+      devices.value = await listDevices({ show_inactive: true })
+    }
+
+    // 当前设备详情可能未出现在列表接口结果中（停用/维修中），合并进下拉选项避免选中后空白。
+    const currentDevice = ref(null)
+    const deviceOptions = computed(() => {
+      const map = new Map()
+      devices.value.forEach((d) => map.set(Number(d.id), d))
+      if (currentDevice.value?.id) map.set(Number(currentDevice.value.id), currentDevice.value)
+      return Array.from(map.values()).sort((a, b) =>
+        String(a.device_code || '').localeCompare(String(b.device_code || ''))
+      )
+    })
+
+    // 用户主动切换设备：清掉上一台设备的计划/记录状态，再把 URL 同步到新设备。
+    // 路由 watcher 会随后重新拉取该设备的全部计划，不按提醒里的 plan 再做过滤。
+    const handleDeviceChange = async (deviceIdValue) => {
+      const nextId = parseDeviceId(deviceIdValue)
+      if (!nextId || nextId === deviceId.value) return
+      currentDevice.value = null
+      currentPlanId.value = null
+      focusedPlanId.value = null
+      plans.value = []
+      records.value = []
+      repairRecords.value = []
+      const query = { ...route.query }
+      delete query.plan
+      delete query.device_id
+      delete query.device
+      await router.replace({ path: `/maintenance/${nextId}`, query })
     }
 
     // 顶部当前设备名称：路由带进来的设备可能是停用/维修中的非 active 设备，
     // 不在 listDevices() 结果里。用单设备接口按 ID 精确获取，避免显示「未选择」。
-    const currentDevice = ref(null)
     const loadCurrentDevice = async () => {
       if (!deviceId.value) {
         currentDevice.value = null
@@ -532,6 +600,8 @@ export default {
         }
         if (currentPlanId.value) {
           records.value = await listMaintenanceRecords(deviceId.value, currentPlanId.value)
+        } else {
+          records.value = []
         }
       }
     }
@@ -769,8 +839,15 @@ export default {
 
     // 设备或提醒指定的计划变化时，重新加载并定位（同一组件内跳转不会重新 mount）
     watch(
-      () => [route.params.deviceId, route.query.plan],
+      () => [route.params.deviceId, route.query.device_id, route.query.device, route.query.plan],
       async () => {
+        const nextId = routeDeviceId()
+        if (nextId && nextId !== deviceId.value) {
+          selectedDeviceId.value = nextId
+          currentDevice.value = null
+          currentPlanId.value = null
+          records.value = []
+        }
         focusedPlanId.value = null
         await loadCurrentDevice()
         await loadAll()
@@ -784,12 +861,14 @@ export default {
       tomorrow.setDate(tomorrow.getDate() + 1)
       form.next_due_date = tomorrow.toISOString().split('T')[0]
       await loadDevices()
+      selectedDeviceId.value = routeDeviceId() || devices.value[0]?.id || null
       await loadCurrentDevice()
       await loadAll()
       loadReliability()
     })
 
     return {
+      selectedDeviceId, deviceOptions, deviceOptionLabel, handleDeviceChange,
       deviceLabel, plans, records, repairRecords, currentPlanId, currentPlanLabel,
       focusedPlanId, plansCardRef, planRowClass,
       recordCardRef, recordContentRef,
