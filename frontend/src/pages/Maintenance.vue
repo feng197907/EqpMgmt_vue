@@ -409,6 +409,7 @@ import {
   maintenanceResultLabel as resultLabel,
   urgencyLabel,
 } from '../utils/fieldLabels'
+import { formatUtcTime } from '../utils/datetime'
 
 export default {
   components: { ArrowDown },
@@ -471,11 +472,8 @@ export default {
     const urgencyTagType = (u) =>
       ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
     // 后端返回 ISO 时间（2025-12-04T15:30:00），列表只显示到分钟
-    const formatTime = (v) => {
-      if (!v) return '-'
-      const t = String(v).replace('T', ' ')
-      return t.length >= 16 ? t.slice(0, 16) : t
-    }
+    // 后端存的是 UTC 时间，按本地时区显示，避免差 8 小时
+    const formatTime = (v) => formatUtcTime(v)
 
     const loadDevices = async () => {
       devices.value = await listDevices()
@@ -676,6 +674,8 @@ export default {
           production_line: repairForm.production_line || null,
         })
         repairRecords.value = await listRepairRecords(deviceId.value)
+        // 已修复的维修记录会自动推进故障维修计划的下次到期日，刷新计划以消除逾期状态
+        await loadAll()
         ElMessage.success('维修记录已提交')
       } catch (e) {
         ElMessage.error(e.response?.data?.detail || '提交失败')

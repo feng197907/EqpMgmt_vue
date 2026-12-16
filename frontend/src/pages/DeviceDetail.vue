@@ -121,7 +121,7 @@
                 </el-table-column>
                 <el-table-column prop="performed_by" label="执行人" width="110" />
                 <el-table-column prop="performed_at" label="执行时间" width="150">
-                  <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
+                  <template #default="{ row }">{{ formatUtc(row.performed_at) }}</template>
                 </el-table-column>
                 <el-table-column prop="parts_used" label="使用备件" min-width="120" show-overflow-tooltip />
               </el-table>
@@ -145,7 +145,7 @@
                 </el-table-column>
                 <el-table-column prop="performed_by" label="维修人" width="110" />
                 <el-table-column prop="performed_at" label="维修时间" width="150">
-                  <template #default="{ row }">{{ formatTime(row.performed_at) }}</template>
+                  <template #default="{ row }">{{ formatUtc(row.performed_at) }}</template>
                 </el-table-column>
                 <el-table-column prop="parts_used" label="使用备件" min-width="120" show-overflow-tooltip />
               </el-table>
@@ -334,7 +334,7 @@
                     <span class="doc-row-name">{{ doc.doc_name }}</span>
                     <span class="doc-row-meta">
                       v{{ doc.version || '1.0' }} · {{ docStatusLabel(doc.status) }}
-                      · {{ formatTime(doc.upload_time) }}
+                      · {{ formatUtc(doc.upload_time) }}
                     </span>
                   </div>
                   <div class="doc-row-actions">
@@ -455,6 +455,7 @@ import {
   maintenanceResultLabel as resultLabel,
   anyStatusLabel,
 } from '../utils/fieldLabels'
+import { formatUtcTime } from '../utils/datetime'
 
 export default {
   name: 'DeviceDetail',
@@ -512,6 +513,8 @@ export default {
       const t = String(v).replace('T', ' ')
       return t.length >= 16 ? t.slice(0, 16) : t
     }
+    // 后端 utcnow() 存储的时间按本地时区显示
+    const formatUtc = (v) => formatUtcTime(v)
 
     const urgencyTagType = (u) =>
       ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
@@ -781,7 +784,7 @@ export default {
       plans, plansLoading, historyRows, historyLoading, repairRows, repairLoading,
       categories, docsByType, totalDocs,
       uploadVisible, uploading, uploadRef, uploadFiles, uploadForm,
-      statusLabel, statusTagType, docStatusLabel, formatTime,
+      statusLabel, statusTagType, docStatusLabel, formatTime, formatUtc,
       rel, relDays, relLoading, relCategoryRows, fmtHours, availabilityClass, loadReliability,
       maintTypeLabel, urgencyLabel, urgencyTagType, resultLabel, resultTagType,
       docTypeLabel, iconFor, toggleCategory, downloadDoc,

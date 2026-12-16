@@ -181,6 +181,7 @@ AUDIT_ACTION_LABELS = {
     "create_maintenance_record": "新增维护记录",
     "create_password_reset": "申请密码重置",
     "create_repair_record": "新增维修记录",
+    "advance_plan_by_repair": "维修完成更新计划",
     "create_signature": "创建签名",
     "create_spare_part": "新增备件",
     "create_user": "新增用户",
