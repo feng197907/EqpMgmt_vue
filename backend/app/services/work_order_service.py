@@ -15,6 +15,7 @@ from backend.app.models.work_order import (
     WorkOrderItem,
 )
 from backend.app.services.audit_service import log_action
+from backend.app.utils.field_labels import MAINTENANCE_TYPE_LABELS, label
 
 STATUS_LABELS = {
     "pending": "待开始",
@@ -104,6 +105,10 @@ def _is_overdue(order: WorkOrder) -> bool:
 
 def _order_dict(db: Session, order: WorkOrder, *, with_items: bool = False) -> dict:
     device = db.query(Device).filter(Device.id == order.device_id).first()
+    plan = (
+        db.query(MaintenancePlan).filter(MaintenancePlan.id == order.plan_id).first()
+        if order.plan_id else None
+    )
     items = (
         db.query(WorkOrderItem)
         .filter(WorkOrderItem.work_order_id == order.id)
@@ -115,6 +120,12 @@ def _order_dict(db: Session, order: WorkOrder, *, with_items: bool = False) -> d
         "device_id": order.device_id,
         "device_code": device.device_code if device else None,
         "device_name": device.device_name if device else None,
+        "plan_id": order.plan_id,
+        "plan_label": (
+            f"#{plan.id} {label(plan.maintenance_type, MAINTENANCE_TYPE_LABELS)}"
+            f"（{plan.next_due_date} 到期）"
+            if plan else None
+        ),
         "title": order.title,
         "status": order.status,
         "status_label": STATUS_LABELS.get(order.status, order.status),
@@ -231,6 +242,19 @@ def create_work_order(
 
     ensure_default_templates(db)
 
+    plan = None
+    if plan_id:
+        plan = db.query(MaintenancePlan).filter(MaintenancePlan.id == plan_id).first()
+        if not plan:
+            raise ValueError("维护计划不存在")
+        if plan.device_id != device_id:
+            raise ValueError("维护计划不属于该设备")
+        if not plan.is_active or plan.is_closed:
+            raise ValueError("维护计划已停用或已关闭，不能关联新工单")
+        # 关联计划后，未手工指定截止日时默认取计划的下次到期日
+        if not due_date:
+            due_date = plan.next_due_date
+
     template = None
     if template_id:
         template = db.query(ChecklistTemplate).filter(ChecklistTemplate.id == template_id).first()
@@ -277,7 +301,8 @@ def create_work_order(
 
     log_action(
         db, operator, "create_work_order", "work_order", order.id,
-        f"创建设备 {device.device_code} 的维护工单",
+        f"创建设备 {device.device_code} 的维护工单"
+        + (f"，关联维护计划 #{plan.id}" if plan else ""),
     )
     db.commit()
     db.refresh(order)

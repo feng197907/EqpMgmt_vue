@@ -118,6 +118,61 @@ def test_cannot_submit_with_unfilled_items(db, test_user):
         raise AssertionError("检查项未填完不应允许提交")
 
 
+def test_create_work_order_links_plan_and_auto_due_date(db, test_user):
+    device = _device(db, test_user)
+    due = (date.today() + timedelta(days=12)).isoformat()
+    plan = MaintenancePlan(
+        device_id=device.id,
+        maintenance_type="preventive",
+        interval_days=30,
+        next_due_date=due,
+        created_by=test_user.username,
+    )
+    db.add(plan)
+    db.commit()
+
+    order = work_order_service.create_work_order(
+        db, device_id=device.id, plan_id=plan.id, current_user=test_user,
+    )
+    assert order["plan_id"] == plan.id
+    assert f"#{plan.id}" in order["plan_label"]
+    assert "预防性维护" in order["plan_label"]
+    assert order["due_date"] == due
+
+    # 手工指定截止日时优先使用用户填写值
+    manual = work_order_service.create_work_order(
+        db, device_id=device.id, plan_id=plan.id,
+        due_date="2030-01-01", current_user=test_user,
+    )
+    assert manual["due_date"] == "2030-01-01"
+
+
+def test_create_work_order_rejects_invalid_plan(db, test_user):
+    device = _device(db, test_user)
+    other = device_service.create_device(db, device_code="WO-002", current_user=test_user)
+    foreign = MaintenancePlan(
+        device_id=other.id, maintenance_type="preventive", interval_days=30,
+        next_due_date=date.today().isoformat(), created_by=test_user.username,
+    )
+    inactive = MaintenancePlan(
+        device_id=device.id, maintenance_type="inspection", interval_days=7,
+        next_due_date=date.today().isoformat(), created_by=test_user.username,
+        is_active=False,
+    )
+    db.add_all([foreign, inactive])
+    db.commit()
+
+    for plan, expected in ((foreign, "不属于该设备"), (inactive, "停用")):
+        try:
+            work_order_service.create_work_order(
+                db, device_id=device.id, plan_id=plan.id, current_user=test_user,
+            )
+        except ValueError as exc:
+            assert expected in str(exc)
+        else:
+            raise AssertionError("无效维护计划不应被关联")
+
+
 def test_overdue_flag(db, test_user):
     device = _device(db, test_user)
     order = work_order_service.create_work_order(

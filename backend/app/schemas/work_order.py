@@ -55,6 +55,8 @@ class WorkOrderOut(BaseModel):
     device_id: int
     device_code: Optional[str] = None
     device_name: Optional[str] = None
+    plan_id: Optional[int] = None
+    plan_label: Optional[str] = None
     title: str
     status: str
     priority: str

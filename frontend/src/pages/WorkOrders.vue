@@ -54,6 +54,12 @@
           <template #default="{ row }"><span class="row-id">#{{ row.id }}</span></template>
         </el-table-column>
         <el-table-column prop="device_code" label="设备编码" width="140" />
+        <el-table-column label="关联计划" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span v-if="row.plan_label" class="plan-link">{{ row.plan_label }}</span>
+            <span v-else class="row-meta">—</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="title" label="工单" min-width="200" show-overflow-tooltip />
         <el-table-column prop="assignee" label="负责人" width="110">
           <template #default="{ row }">{{ row.assignee || '未指派' }}</template>
@@ -104,6 +110,25 @@
                   :value="d.id"
                 />
               </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="关联维护计划">
+              <el-select
+                v-model="createForm.plan_id"
+                clearable
+                filterable
+                placeholder="可选，选择后自动带出计划到期日"
+                style="width:100%;"
+              >
+                <el-option
+                  v-for="p in plans"
+                  :key="p.id"
+                  :label="`#${p.id} ${maintenanceTypeLabel(p.maintenance_type)} · 下次到期 ${p.next_due_date}`"
+                  :value="p.id"
+                />
+              </el-select>
+              <div v-if="createForm.plan_id" class="form-hint">截止日期已按计划到期日自动填入，可手动修改</div>
             </el-form-item>
           </el-col>
           <el-col :span="24">
@@ -172,6 +197,10 @@
         <div class="order-head-item">
           <span class="label">状态</span>
           <el-tag :type="statusType(current.status)" size="small">{{ statusLabel(current.status) }}</el-tag>
+        </div>
+        <div class="order-head-item">
+          <span class="label">关联计划</span>
+          <span>{{ current.plan_label || '无' }}</span>
         </div>
         <div class="order-head-item">
           <span class="label">负责人</span>
@@ -262,11 +291,12 @@
 </template>
 
 <script>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listDevices } from '../api/devices'
+import { listMaintenancePlans } from '../api/maintenance'
 import {
   acceptWorkOrder,
   cancelWorkOrder,
@@ -279,7 +309,7 @@ import {
   startWorkOrder,
   submitWorkOrder,
 } from '../api/work_orders'
-import { workOrderStatusLabel as statusLabel } from '../utils/fieldLabels'
+import { maintenanceTypeLabel, workOrderStatusLabel as statusLabel } from '../utils/fieldLabels'
 
 export default {
   name: 'WorkOrdersPage',
@@ -288,6 +318,7 @@ export default {
     const orders = ref([])
     const devices = ref([])
     const templates = ref([])
+    const plans = ref([])
     const loading = ref(false)
     const route = useRoute()
     const router = useRouter()
@@ -302,6 +333,7 @@ export default {
     const creating = ref(false)
     const createForm = reactive({
       device_id: null,
+      plan_id: null,
       template_id: null,
       title: '',
       assignee: '',
@@ -392,9 +424,41 @@ export default {
       }
     }
 
+    let planLoadSeq = 0
+    // 切换设备时刷新可选计划，并清掉上一台设备的关联与自动带出的截止日
+    watch(
+      () => createForm.device_id,
+      async (deviceId) => {
+        const seq = ++planLoadSeq
+        createForm.plan_id = null
+        createForm.due_date = ''
+        plans.value = []
+        if (!deviceId) return
+        try {
+          const rows = await listMaintenancePlans(deviceId)
+          if (seq === planLoadSeq) plans.value = rows
+        } catch {
+          if (seq === planLoadSeq) plans.value = []
+        }
+      },
+    )
+
+    // 选中维护计划后，截止日期自动取计划的下次到期日
+    watch(
+      () => createForm.plan_id,
+      (planId) => {
+        if (!planId) return
+        const plan = plans.value.find((p) => p.id === planId)
+        if (plan?.next_due_date) createForm.due_date = plan.next_due_date
+      },
+    )
+
     const openCreate = () => {
+      planLoadSeq += 1
+      plans.value = []
       Object.assign(createForm, {
         device_id: null,
+        plan_id: null,
         template_id: null,
         title: '',
         assignee: '',
@@ -414,6 +478,7 @@ export default {
       try {
         await createWorkOrder({
           device_id: createForm.device_id,
+          plan_id: createForm.plan_id || null,
           template_id: createForm.template_id || null,
           title: createForm.title || null,
           assignee: createForm.assignee || null,
@@ -531,11 +596,11 @@ export default {
     })
 
     return {
-      orders, devices, templates, loading, statusFilter, onlyOpen, overdueOnly, counts,
+      orders, devices, templates, plans, loading, statusFilter, onlyOpen, overdueOnly, counts,
       filterByStatus, filterOverdue,
       createVisible, creating, createForm,
       detailVisible, current, execItems, acting, editable,
-      statusLabel, statusType,
+      statusLabel, statusType, maintenanceTypeLabel,
       load, openCreate, submitCreate, openDetail,
       doStart, doSave, doSubmit, doAccept, doCancel,
     }
@@ -585,6 +650,9 @@ export default {
 
 .row-id { color: #667085; }
 .row-meta { color: #98A2B3; }
+.plan-link { color: #175CD3; }
+.order-head-item .plan-link { color: #175CD3; }
+.form-hint { margin-top: 4px; font-size: 12px; color: #667085; }
 .text-danger { color: #B42318; font-weight: 600; }
 .text-success { color: #067647; font-weight: 600; }
 
