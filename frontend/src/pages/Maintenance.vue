@@ -508,9 +508,9 @@ export default {
         : `#${currentPlanId.value}`
     })
 
-    // 后端 calc_urgency 会返回 4 种值：success / warning / danger / info（7 天内）
-    // 从提醒中心跳转时高亮命中的计划行
-    const planRowClass = ({ row }) => (focusedPlanId.value === row.id ? 'focused-plan-row' : '')
+    // 高亮始终跟随“当前计划”：提醒中心跳转会先选中目标计划，
+    // 用户点“记录/新建记录”切换计划后，高亮也必须同步移动。
+    const planRowClass = ({ row }) => (currentPlanId.value === row.id ? 'focused-plan-row' : '')
 
     const urgencyTagType = (u) =>
       ({ success: 'success', warning: 'warning', danger: 'danger', info: 'info' }[u] || 'info')
@@ -536,7 +536,7 @@ export default {
     })
 
     // 用户主动切换设备：清掉上一台设备的计划/记录状态，再把 URL 同步到新设备。
-    // 路由 watcher 会随后重新拉取该设备的全部计划，不按提醒里的 plan 再做过滤。
+    // 不依赖路由 watcher：从提醒中心带 plan 参数进入时也要立刻按新设备加载全部计划。
     const handleDeviceChange = async (deviceIdValue) => {
       const nextId = parseDeviceId(deviceIdValue)
       if (!nextId || nextId === loadedDeviceId.value) return
@@ -554,6 +554,10 @@ export default {
       delete query.device_id
       delete query.device
       await router.replace({ path: `/maintenance/${nextId}`, query })
+      // 路由 watcher 可能重复触发；loadSeq/deviceDetailSeq 会保证只有最后一次结果生效
+      await loadCurrentDevice()
+      await loadAll()
+      loadReliability()
     }
 
     // 顶部当前设备名称：路由带进来的设备可能是停用/维修中的非 active 设备，
