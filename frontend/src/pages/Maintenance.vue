@@ -61,6 +61,7 @@
             placeholder="选择日期"
             style="width:160px"
           />
+          <span class="form-hint">按周期自动计算，可手动修改</span>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="savingPlan" @click="createPlan">
@@ -361,6 +362,7 @@
   margin-top: 4px;
 }
 .device-picker-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.form-hint { margin-left: 8px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 
 .plan-actions {
   display: flex;
@@ -489,6 +491,22 @@ export default {
       fault_category: '',
       production_line: '',
     })
+
+    // 周期(天)变化时，自动把下次到期日设为「今天 + 周期」。
+    // 用本地日期拼接，避免 toISOString() 按 UTC 取日期导致差一天。
+    const formatLocalDate = (date) => {
+      const pad = (n) => String(n).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+    }
+    const autoSetNextDueDate = () => {
+      const days = Number(form.interval_days)
+      if (!Number.isFinite(days) || days < 1 || days > 365) return
+      const date = new Date()
+      date.setHours(0, 0, 0, 0)
+      date.setDate(date.getDate() + days)
+      form.next_due_date = formatLocalDate(date)
+    }
+    watch(() => form.interval_days, autoSetNextDueDate)
 
     const parseDeviceId = (value) => {
       const id = Number(value)
@@ -905,10 +923,8 @@ export default {
     )
 
     onMounted(async () => {
-      // 设置默认日期为明天
-      const tomorrow = new Date()
-      tomorrow.setDate(tomorrow.getDate() + 1)
-      form.next_due_date = tomorrow.toISOString().split('T')[0]
+      // 默认到期日按周期自动计算（今天 + 周期）
+      autoSetNextDueDate()
       await loadDevices()
       selectedDeviceId.value = routeDeviceId() || devices.value[0]?.id || null
       await loadCurrentDevice()
